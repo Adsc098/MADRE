@@ -3,5 +3,6 @@ server/.env
 __pycache__/
 node_modules/
 instaladores/
+Booteable_W10/
 *.lnk
 
