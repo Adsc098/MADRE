@@ -3,25 +3,20 @@ title Enlace Publico Mundial - SICEP
 color 0E
 cd /d "%~dp0"
 
-echo ================================================================
-echo       GENERADOR DE ENLACE PUBLICO MUNDIAL - SICEP
-echo ================================================================
-echo.
-echo Iniciando conexion segura con Cloudflare...
-echo En unos segundos aparecera un enlace que empieza con:
-echo   https://...trycloudflare.com
-echo.
-echo ESE es el link que le puedes compartir por WhatsApp a cualquier
-echo maestra para que entre desde su casa o celular en cualquier parte.
-echo.
-echo * NOTA IMPORTANTE: Esta computadora debe permanecer encendida
-echo   para que las maestras puedan entrar desde sus casas.
-echo ================================================================
-echo.
-
-if exist "instaladores\cloudflared.exe" (
-    "instaladores\cloudflared.exe" tunnel --url http://localhost:3000
-) else (
-    echo [!] No se encontro instaladores\cloudflared.exe
+:: Detectar ruta exacta de Python
+set "PYCMD=python"
+python --version >nul 2>&1
+if %ERRORLEVEL% NEQ 0 (
+    if exist "C:\Program Files\Python38\python.exe" (
+        set "PYCMD=C:\Program Files\Python38\python.exe"
+    ) else if exist "C:\Python38\python.exe" (
+        set "PYCMD=C:\Python38\python.exe"
+    ) else if exist "%LOCALAPPDATA%\Programs\Python\Python38\python.exe" (
+        set "PYCMD=%LOCALAPPDATA%\Programs\Python\Python38\python.exe"
+    ) else if exist "%USERPROFILE%\AppData\Local\Programs\Python\Python38\python.exe" (
+        set "PYCMD=%USERPROFILE%\AppData\Local\Programs\Python\Python38\python.exe"
+    )
 )
+
+"%PYCMD%" server\tunnel_runner.py
 pause
