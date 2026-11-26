@@ -158,7 +158,7 @@ class SicepHandler(BaseHTTPRequestHandler):
                     }
 
                     # 2. Alumnos
-                    cur.execute("SELECT * FROM alumnos WHERE id_grupo = %s ORDER BY numero_lista ASC", (grp.get('id_grupo', 1),))
+                    cur.execute("SELECT * FROM alumnos ORDER BY numero_lista ASC")
                     alumnos = cur.fetchall()
 
                     # 3. Calificaciones y Ponderaciones
@@ -436,6 +436,9 @@ class SicepHandler(BaseHTTPRequestHandler):
         self.send_response(code)
         self._send_cors_headers()
         self.send_header('Content-Type', 'application/json; charset=utf-8')
+        self.send_header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0')
+        self.send_header('Pragma', 'no-cache')
+        self.send_header('Expires', '0')
         self.end_headers()
         self.wfile.write(json.dumps(data, ensure_ascii=False).encode('utf-8'))
 

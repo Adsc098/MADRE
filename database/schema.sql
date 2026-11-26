@@ -11,23 +11,13 @@ CREATE DATABASE IF NOT EXISTS sicep_escolar
 
 USE sicep_escolar;
 
--- Desactivar temporalmente revisión de llaves foráneas para re-creación limpia
-SET FOREIGN_KEY_CHECKS = 0;
-DROP TABLE IF EXISTS incidencias_alumno;
-DROP TABLE IF EXISTS ponderaciones_periodo;
-DROP TABLE IF EXISTS calificaciones_periodo;
-DROP TABLE IF EXISTS campos_formativos;
-DROP TABLE IF EXISTS alumnos;
-DROP TABLE IF EXISTS grupos;
-DROP TABLE IF EXISTS docentes;
-DROP TABLE IF EXISTS escuelas;
-SET FOREIGN_KEY_CHECKS = 1;
+-- Esquema seguro no destructivo (CREATE TABLE IF NOT EXISTS / INSERT IGNORE)
 
 -- -----------------------------------------------------------------------------
 -- 1. TABLA: escuelas
 -- Información institucional que encabeza reportes oficiales
 -- -----------------------------------------------------------------------------
-CREATE TABLE escuelas (
+CREATE TABLE IF NOT EXISTS escuelas (
   id_escuela INT AUTO_INCREMENT PRIMARY KEY,
   cct VARCHAR(20) NOT NULL UNIQUE,
   nombre_oficial VARCHAR(200) NOT NULL,
@@ -43,7 +33,7 @@ CREATE TABLE escuelas (
 -- 2. TABLA: docentes (Usuarios del Sistema)
 -- Permite el acceso multi-usuario (varios maestros en la misma escuela)
 -- -----------------------------------------------------------------------------
-CREATE TABLE docentes (
+CREATE TABLE IF NOT EXISTS docentes (
   id_docente INT AUTO_INCREMENT PRIMARY KEY,
   nombre_completo VARCHAR(150) NOT NULL,
   usuario VARCHAR(50) NOT NULL UNIQUE,
@@ -58,7 +48,7 @@ CREATE TABLE docentes (
 -- 3. TABLA: grupos
 -- Vincula la escuela, el docente asignado, el grado, grupo y ciclo escolar
 -- -----------------------------------------------------------------------------
-CREATE TABLE grupos (
+CREATE TABLE IF NOT EXISTS grupos (
   id_grupo INT AUTO_INCREMENT PRIMARY KEY,
   id_escuela INT NOT NULL,
   id_docente INT NOT NULL,
@@ -76,7 +66,7 @@ CREATE TABLE grupos (
 -- 4. TABLA: alumnos
 -- Estudiantes inscritos en cada grupo escolar
 -- -----------------------------------------------------------------------------
-CREATE TABLE alumnos (
+CREATE TABLE IF NOT EXISTS alumnos (
   id_alumno INT AUTO_INCREMENT PRIMARY KEY,
   id_grupo INT NOT NULL,
   numero_lista INT NOT NULL,
@@ -94,7 +84,7 @@ CREATE TABLE alumnos (
 -- 5. TABLA: campos_formativos
 -- Los 4 campos formativos del plan de estudios oficial
 -- -----------------------------------------------------------------------------
-CREATE TABLE campos_formativos (
+CREATE TABLE IF NOT EXISTS campos_formativos (
   id_campo VARCHAR(30) PRIMARY KEY,
   nombre_oficial VARCHAR(150) NOT NULL,
   descripcion TEXT NULL
@@ -104,7 +94,7 @@ CREATE TABLE campos_formativos (
 -- 6. TABLA: calificaciones_periodo
 -- Registro de calificaciones por alumno, periodo y campo formativo
 -- -----------------------------------------------------------------------------
-CREATE TABLE calificaciones_periodo (
+CREATE TABLE IF NOT EXISTS calificaciones_periodo (
   id_calificacion INT AUTO_INCREMENT PRIMARY KEY,
   id_alumno INT NOT NULL,
   periodo ENUM('DIAGNOSTICO', 'TRIMESTRE_1', 'TRIMESTRE_2', 'TRIMESTRE_3') NOT NULL,
@@ -122,7 +112,7 @@ CREATE TABLE calificaciones_periodo (
 -- 7. TABLA: ponderaciones_periodo (Criterios de Evaluación 100%)
 -- Desglose de actividades: examen, tareas, trabajos, proyectos, etc.
 -- -----------------------------------------------------------------------------
-CREATE TABLE ponderaciones_periodo (
+CREATE TABLE IF NOT EXISTS ponderaciones_periodo (
   id_ponderacion INT AUTO_INCREMENT PRIMARY KEY,
   id_alumno INT NOT NULL,
   periodo ENUM('DIAGNOSTICO', 'TRIMESTRE_1', 'TRIMESTRE_2', 'TRIMESTRE_3') NOT NULL,
@@ -142,7 +132,7 @@ CREATE TABLE ponderaciones_periodo (
 -- 8. TABLA: incidencias_alumno (Bitácora de Comportamiento, Tareas y Reportes)
 -- Registra eventos con fecha, hora, tipo de incidencia, descripción y acuerdos
 -- -----------------------------------------------------------------------------
-CREATE TABLE incidencias_alumno (
+CREATE TABLE IF NOT EXISTS incidencias_alumno (
   id_incidencia INT AUTO_INCREMENT PRIMARY KEY,
   id_alumno INT NOT NULL,
   fecha_hora DATETIME NOT NULL,
@@ -160,26 +150,26 @@ CREATE TABLE incidencias_alumno (
 -- =============================================================================
 
 -- 1. Insertar Escuela
-INSERT INTO escuelas (id_escuela, cct, nombre_oficial, tipo_institucion, zona_escolar, region, telefono, direccion_oficial)
+INSERT IGNORE INTO escuelas (id_escuela, cct, nombre_oficial, tipo_institucion, zona_escolar, region, telefono, direccion_oficial)
 VALUES (1, '19DPR1719T', 'SALVADOR ZUBIRAN ANCHONDO T. M.', 'ESCUELA PRIMARIA FEDERAL', 'No. 114', 'No. 6', '81 81 48 58 08', 'CIRCUITO DE LOS LLANOS S/N COL. EX HDA SANTA ROSA, APODACA N. L.');
 
 -- 2. Insertar Docente Principal (Profra. Claudia)
-INSERT INTO docentes (id_docente, nombre_completo, usuario, password_pin, email, rol)
+INSERT IGNORE INTO docentes (id_docente, nombre_completo, usuario, password_pin, email, rol)
 VALUES (1, 'CLAUDIA CHAVARRÍA RAMÍREZ', 'cchavarria', '2026', 'cchavarria@escuela.edu.mx', 'docente');
 
 -- 3. Insertar Grupo 6° A
-INSERT INTO grupos (id_grupo, id_escuela, id_docente, grado, seccion, ciclo_escolar)
+INSERT IGNORE INTO grupos (id_grupo, id_escuela, id_docente, grado, seccion, ciclo_escolar)
 VALUES (1, 1, 1, '6', 'A', '2026 - 2027');
 
 -- 4. Insertar Catálogo de Campos Formativos
-INSERT INTO campos_formativos (id_campo, nombre_oficial, descripcion) VALUES
+INSERT IGNORE INTO campos_formativos (id_campo, nombre_oficial, descripcion) VALUES
 ('lenguajes', 'Lenguajes', 'Español, artes y lenguas originarias/extranjeras'),
 ('saberes', 'Saberes y Pensamiento Científico', 'Matemáticas y Ciencias Naturales'),
 ('etica', 'Ética, Naturaleza y Sociedades', 'Historia, Geografía y Formación Cívica'),
 ('humano', 'De lo Humano y lo Comunitario', 'Educación Física, Socioemocional y Vida Saludable');
 
 -- 5. Insertar los 35 Estudiantes Oficiales de 6° A
-INSERT INTO alumnos (id_grupo, numero_lista, nombre_completo, genero) VALUES
+INSERT IGNORE INTO alumnos (id_grupo, numero_lista, nombre_completo, genero) VALUES
 (1, 1, 'ACOSTA MATEOS ITZEL ALEJANDRA', 'M'),
 (1, 2, 'AGUILAR CRISTERNA ARELI LUCIA', 'M'),
 (1, 3, 'ALMANZA MORENO ADIR EMILIANO', 'H'),
@@ -217,7 +207,7 @@ INSERT INTO alumnos (id_grupo, numero_lista, nombre_completo, genero) VALUES
 (1, 35, 'VAZQUEZ MORALES ANGEL DAMIAN', 'H');
 
 -- 6. Insertar Calificaciones Diagnósticas Iniciales
-INSERT INTO calificaciones_periodo (id_alumno, periodo, lenguajes, saberes_pensamiento, etica_naturaleza, de_lo_humano, promedio_periodo) VALUES
+INSERT IGNORE INTO calificaciones_periodo (id_alumno, periodo, lenguajes, saberes_pensamiento, etica_naturaleza, de_lo_humano, promedio_periodo) VALUES
 (1, 'DIAGNOSTICO', 7.5, 7.0, 8.0, 8.5, 7.8),
 (2, 'DIAGNOSTICO', 9.5, 9.0, 9.2, 9.5, 9.3),
 (3, 'DIAGNOSTICO', 7.5, 7.2, 7.8, 8.0, 7.6),
@@ -225,7 +215,7 @@ INSERT INTO calificaciones_periodo (id_alumno, periodo, lenguajes, saberes_pensa
 (5, 'DIAGNOSTICO', 5.5, 5.2, 5.8, 6.0, 5.6);
 
 -- 7. Insertar Ponderaciones de Evaluación (Hoja 2 del Excel original)
-INSERT INTO ponderaciones_periodo (id_alumno, periodo, examen, tareas, trabajos, muestreos, proyectos, participacion, disciplina) VALUES
+INSERT IGNORE INTO ponderaciones_periodo (id_alumno, periodo, examen, tareas, trabajos, muestreos, proyectos, participacion, disciplina) VALUES
 (1, 'DIAGNOSTICO', 20.0, 0.0, 0.0, 0.0, 6.0, 10.0, 10.0),
 (2, 'DIAGNOSTICO', 18.0, 22.0, 27.0, 3.0, 5.0, 9.0, 10.0),
 (3, 'DIAGNOSTICO', 14.0, 18.0, 20.0, 2.0, 4.0, 8.0, 8.0),
