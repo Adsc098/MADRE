@@ -824,6 +824,18 @@
       `;
     }).join('');
 
+    // Cargar asistencias para la gráfica de Dashboard si no están cargadas aún
+    if ((!currentAsistenciaRecords || currentAsistenciaRecords.length === 0) && typeof AppDB !== 'undefined') {
+      const today = new Date().toISOString().slice(0, 10);
+      const idGrp = (state.schoolConfig && state.schoolConfig.id_grupo) || 1;
+      AppDB.getAsistencias(idGrp, today).then(res => {
+        if (res && res.asistencias && res.asistencias.length > 0) {
+          currentAsistenciaRecords = res.asistencias;
+          updateDashboardCharts(stats);
+        }
+      }).catch(() => {});
+    }
+
     updateDashboardCharts(stats);
     renderNotifications(stats);
   }
@@ -831,36 +843,63 @@
   function updateDashboardCharts(stats) {
     if (typeof Chart === 'undefined') return;
 
-    // 1. Chart Fields (Promedio por Campo Formativo)
-    const ctxFields = document.getElementById('chartFields');
-    const fieldData = [
-      Number(stats.avgLenguajes.toFixed(2)),
-      Number(stats.avgSaberes.toFixed(2)),
-      Number(stats.avgEtica.toFixed(2)),
-      Number(stats.avgHumano.toFixed(2))
-    ];
+    // 1. Chart Attendance (Gráfica de Asistencia del Grupo en el Dashboard)
+    const ctxAsis = document.getElementById('chartAttendance');
+    let presentes = stats.totalStudents;
+    let faltas = 0;
+    let retardos = 0;
+    let justificados = 0;
 
-    if (charts.fields) {
-      charts.fields.data.datasets[0].data = fieldData;
-      charts.fields.update();
-    } else if (ctxFields) {
-      charts.fields = new Chart(ctxFields, {
-        type: 'bar',
+    if (currentAsistenciaRecords && currentAsistenciaRecords.length > 0) {
+      presentes = currentAsistenciaRecords.filter(r => r.estado === 'PRESENTE').length;
+      faltas = currentAsistenciaRecords.filter(r => r.estado === 'FALTA').length;
+      retardos = currentAsistenciaRecords.filter(r => r.estado === 'RETARDO').length;
+      justificados = currentAsistenciaRecords.filter(r => r.estado === 'JUSTIFICADO').length;
+    }
+
+    const totalAsis = (presentes + faltas + retardos + justificados) || stats.totalStudents || 1;
+    const pctAsis = ((presentes / totalAsis) * 100).toFixed(1);
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('dashAsisPctBadge', `${pctAsis}%`);
+    setTxt('dashChartPresentes', presentes);
+    setTxt('dashChartFaltas', faltas);
+    setTxt('dashChartRetardos', retardos);
+    setTxt('dashChartJustificados', justificados);
+
+    const asisData = [presentes, faltas, retardos, justificados];
+
+    if (charts.attendance) {
+      charts.attendance.data.datasets[0].data = asisData;
+      charts.attendance.update();
+    } else if (ctxAsis) {
+      charts.attendance = new Chart(ctxAsis, {
+        type: 'doughnut',
         data: {
-          labels: ['Lenguajes', 'Saberes y P.C.', 'Ética, Nat.', 'Humano y Com.'],
+          labels: ['Presentes', 'Faltas', 'Retardos', 'Justificados'],
           datasets: [{
-            label: 'Promedio',
-            data: fieldData,
-            backgroundColor: ['#178a68', '#2c2520', '#8c6d53', '#4b5563'],
-            borderRadius: 8
+            data: asisData,
+            backgroundColor: ['#10b981', '#f43f5e', '#f59e0b', '#0284c7'],
+            borderWidth: 2,
+            borderColor: '#faf6f0'
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          plugins: { legend: { display: false } },
-          scales: {
-            y: { min: 0, max: 10, ticks: { stepSize: 2 } }
+          cutout: '66%',
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: function(ctx) {
+                  const val = ctx.raw || 0;
+                  const tot = ctx.dataset.data.reduce((a, b) => a + b, 0);
+                  const p = tot ? Math.round((val / tot) * 100) : 0;
+                  return ` ${ctx.label}: ${val} (${p}%)`;
+                }
+              }
+            }
           }
         }
       });
@@ -1143,6 +1182,18 @@
     setTxt('countFilterRetardos', retardos);
     setTxt('countFilterJustificados', justificados);
 
+    // Actualizar también la gráfica y badges del Dashboard de Inicio
+    setTxt('dashAsisPctBadge', `${pct}%`);
+    setTxt('dashChartPresentes', presentes);
+    setTxt('dashChartFaltas', faltas);
+    setTxt('dashChartRetardos', retardos);
+    setTxt('dashChartJustificados', justificados);
+
+    if (typeof charts !== 'undefined' && charts.attendance) {
+      charts.attendance.data.datasets[0].data = [presentes, faltas, retardos, justificados];
+      charts.attendance.update();
+    }
+
     const query = currentAsistenciaSearch.trim().toLowerCase();
     const filtered = currentAsistenciaRecords.filter(r => {
       if (query && !r.nombre_completo.toLowerCase().includes(query) && String(r.numero_lista) !== query) {
@@ -1278,6 +1329,178 @@
   const closeJustificanteModal = () => {
     document.getElementById('modalJustificante')?.classList.add('hidden');
   };
+
+  // --- REPORTE OFICIAL DE ASISTENCIA EN PDF ---
+  function generateAsistenciaPdf() {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      showToast('Librería PDF no disponible en este momento.');
+      return;
+    }
+
+    const { jsPDF } = window.jspdf;
+    const cfg = state.schoolConfig || {};
+    const fecha = document.getElementById('asistenciaFechaInput')?.value || new Date().toISOString().slice(0, 10);
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'letter' });
+
+    // Encabezado Institucional
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.text(cfg.schoolType || 'ESCUELA PRIMARIA FEDERAL', 108, 15, { align: 'center' });
+    doc.setFontSize(12);
+    doc.text(cfg.schoolName || 'SALVADOR ZUBIRÁN ANCHONDO', 108, 21, { align: 'center' });
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(`C.C.T. ${cfg.cct || '19DPR1140Z'}   |   ZONA ESCOLAR ${cfg.zone || 'No. 114'}   |   REGIÓN ${cfg.region || 'No. 6'}   |   TEL. ${cfg.phone || '81 81 48 58 08'}`, 108, 26, { align: 'center' });
+    doc.text(cfg.address || 'MONTERREY, NUEVO LEÓN', 108, 30, { align: 'center' });
+
+    doc.setDrawColor(44, 37, 32);
+    doc.setLineWidth(0.6);
+    doc.line(14, 33, 202, 33);
+
+    // Título del Reporte
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('REPORTE OFICIAL DE ASISTENCIA DIARIA Y JUSTIFICANTES', 108, 39, { align: 'center' });
+
+    // Meta datos del día
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.text(`Fecha del Pase de Lista: ${fecha}      |      Grado y Grupo: ${cfg.group || '6° A'}      |      Ciclo Escolar: ${cfg.cycle || '2026 - 2027'}`, 14, 45);
+    doc.text(`Docente Titular: ${cfg.teacher || 'Profra. Claudia Chavarría'}`, 14, 50);
+
+    // Resumen numérico
+    const total = currentAsistenciaRecords.length || state.students.length;
+    const presentes = currentAsistenciaRecords.filter(r => r.estado === 'PRESENTE').length;
+    const faltas = currentAsistenciaRecords.filter(r => r.estado === 'FALTA').length;
+    const retardos = currentAsistenciaRecords.filter(r => r.estado === 'RETARDO').length;
+    const justificados = currentAsistenciaRecords.filter(r => r.estado === 'JUSTIFICADO').length;
+    const pct = total > 0 ? ((presentes / total) * 100).toFixed(1) : '100.0';
+
+    doc.setFillColor(245, 245, 240);
+    doc.roundedRect(14, 53, 188, 9, 2, 2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.text(`Matrícula Total: ${total}   |   Presentes: ${presentes} (${pct}%)   |   Faltas: ${faltas}   |   Retardos: ${retardos}   |   Justificados: ${justificados}`, 108, 59, { align: 'center' });
+
+    // Tabla de Asistencia
+    const tableData = currentAsistenciaRecords.map(r => {
+      let estadoTxt = r.estado;
+      const ac = r.acumulado || {};
+      const hist = `P:${ac.total_presentes || 0} F:${ac.total_faltas || 0} J:${ac.total_justificados || 0}`;
+      const motivo = r.motivo_justificante || (r.estado === 'PRESENTE' ? 'Asistencia regular' : (r.estado === 'FALTA' ? 'Sin justificar' : (r.estado === 'RETARDO' ? 'Retardo' : 'Justificado')));
+
+      return [
+        r.numero_lista,
+        r.nombre_completo,
+        r.genero === 'M' ? 'M' : 'H',
+        estadoTxt,
+        motivo,
+        hist
+      ];
+    });
+
+    doc.autoTable({
+      startY: 65,
+      theme: 'grid',
+      styles: { fontSize: 7.5, cellPadding: 1.8, overflow: 'linebreak' },
+      headStyles: { fillColor: [44, 37, 32], textColor: [255, 255, 255], fontStyle: 'bold', halign: 'center' },
+      columnStyles: {
+        0: { cellWidth: 10, halign: 'center' },
+        1: { cellWidth: 70 },
+        2: { cellWidth: 10, halign: 'center' },
+        3: { cellWidth: 26, halign: 'center', fontStyle: 'bold' },
+        4: { cellWidth: 50 },
+        5: { cellWidth: 22, halign: 'center', fontSize: 7 }
+      },
+      head: [['No.', 'NOMBRE DEL ALUMNO', 'GÉN.', 'ESTADO', 'OBSERVACIÓN / JUSTIFICANTE', 'HISTORIAL']],
+      body: tableData,
+      didParseCell: function(data) {
+        if (data.section === 'body' && data.column.index === 3) {
+          const val = data.cell.raw;
+          if (val === 'PRESENTE') {
+            data.cell.styles.textColor = [16, 120, 70];
+          } else if (val === 'FALTA') {
+            data.cell.styles.textColor = [190, 30, 30];
+          } else if (val === 'RETARDO') {
+            data.cell.styles.textColor = [180, 110, 0];
+          } else if (val === 'JUSTIFICADO') {
+            data.cell.styles.textColor = [14, 116, 170];
+          }
+        }
+      }
+    });
+
+    const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY + 24 : 220;
+    const signY = Math.min(finalY, 248);
+
+    // Firmas
+    doc.setDrawColor(100, 100, 100);
+    doc.setLineWidth(0.4);
+    doc.line(25, signY, 85, signY);
+    doc.line(125, signY, 185, signY);
+
+    doc.setFontSize(8.5);
+    doc.setFont('helvetica', 'bold');
+    doc.text(cfg.teacher || 'Docente Titular', 55, signY + 5, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.text('Docente Frente a Grupo', 55, signY + 9, { align: 'center' });
+
+    doc.setFont('helvetica', 'bold');
+    doc.text('Dirección Escolar', 155, signY + 5, { align: 'center' });
+    doc.setFont('helvetica', 'normal');
+    doc.text('Firma y Sello Oficial', 155, signY + 9, { align: 'center' });
+
+    const safeFilename = `Reporte_Asistencia_${(cfg.group || 'Grupo').replace(/[^a-zA-Z0-9]/g, '_')}_${fecha}.pdf`;
+    doc.save(safeFilename);
+    showToast(`✓ Reporte PDF de asistencia descargado: ${safeFilename}`);
+  }
+
+  // --- REINICIO DE REGISTROS (CALIFICAR TODO DE 0) ---
+  function openLimpiarCalificacionesModal() {
+    const modal = document.getElementById('modalConfirmarLimpiarCalificaciones');
+    if (!modal) return;
+    const selPeriod = document.getElementById('globalPeriodSelect');
+    const periodName = selPeriod?.options[selPeriod.selectedIndex]?.text || state.currentPeriod;
+    const txtPeriodo = document.getElementById('txtPeriodoLimpiarNombre');
+    if (txtPeriodo) txtPeriodo.textContent = periodName;
+    modal.classList.remove('hidden');
+  }
+
+  function closeLimpiarCalificacionesModal() {
+    document.getElementById('modalConfirmarLimpiarCalificaciones')?.classList.add('hidden');
+  }
+
+  function executeLimpiarCalificaciones() {
+    const alcance = document.querySelector('input[name="rdoLimpiarAlcance"]:checked')?.value || 'PERIODO_ACTUAL';
+    const period = state.currentPeriod;
+
+    if (alcance === 'PERIODO_ACTUAL') {
+      state.students.forEach(s => {
+        if (!s.grades) s.grades = {};
+        s.grades[period] = { lenguajes: null, saberes: null, etica: null, humano: null };
+        if (!s.weighted) s.weighted = {};
+        s.weighted[period] = { examen: null, tareas: null, trabajos: null, muestreos: null, proyectos: null, participacion: null, disciplina: null };
+      });
+      saveState(true, `Calificaciones del periodo ${period} restablecidas a 0`);
+    } else {
+      const allPeriods = ['DIAGNOSTICO', 'TRIMESTRE_1', 'TRIMESTRE_2', 'TRIMESTRE_3'];
+      state.students.forEach(s => {
+        if (!s.grades) s.grades = {};
+        if (!s.weighted) s.weighted = {};
+        allPeriods.forEach(p => {
+          s.grades[p] = { lenguajes: null, saberes: null, etica: null, humano: null };
+          s.weighted[p] = { examen: null, tareas: null, trabajos: null, muestreos: null, proyectos: null, participacion: null, disciplina: null };
+        });
+      });
+      saveState(true, 'Todas las calificaciones del ciclo escolar restablecidas a 0');
+    }
+
+    closeLimpiarCalificacionesModal();
+    renderAllActiveViews();
+    showToast('✓ Calificaciones restablecidas a 0. Listo para calificar nuevamente.');
+  }
 
   function setGradeInputMode(mode) {
     if (mode !== 'decimal' && mode !== 'entero') mode = 'decimal';
@@ -3597,6 +3820,15 @@
         showToast('Error al registrar justificante: ' + (res.error || 'Intente nuevamente'));
       }
     });
+
+    // Descargar Asistencias en PDF
+    document.getElementById('btnExportAsistenciaPdf')?.addEventListener('click', generateAsistenciaPdf);
+
+    // Botones para Calificar de 0 (Limpiar calificaciones)
+    document.getElementById('btnResetAllGradesZero')?.addEventListener('click', openLimpiarCalificacionesModal);
+    document.getElementById('btnResetWeightedZero')?.addEventListener('click', openLimpiarCalificacionesModal);
+    document.getElementById('btnCancelarLimpiarCalifs')?.addEventListener('click', closeLimpiarCalificacionesModal);
+    document.getElementById('btnConfirmarLimpiarCalifs')?.addEventListener('click', executeLimpiarCalificaciones);
   }
 
   function openStudentFormModal(studentId) {
