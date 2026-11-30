@@ -230,9 +230,9 @@
       if (modal) {
         modal.classList.remove('hidden');
         const userInput = document.getElementById('loginUsernameInput');
-        if (userInput && !userInput.value) {
-          userInput.value = '';
-        }
+        if (userInput) userInput.value = '';
+        const pwdInput = document.getElementById('loginPasswordInput');
+        if (pwdInput) pwdInput.value = '';
       }
       if (teacherPill) teacherPill.classList.add('hidden');
       if (navConfig) navConfig.classList.add('hidden');
@@ -311,7 +311,7 @@
         <tr class="hover:bg-amber-50/40 transition">
           <td class="py-2.5 px-3.5 font-bold text-stone-900">${d.nombre_completo}</td>
           <td class="py-2.5 px-3 font-mono font-semibold text-stone-700">${d.usuario}</td>
-          <td class="py-2.5 px-3 font-mono text-stone-500">${d.password_pin || '••••'}</td>
+          <td class="py-2.5 px-3 font-mono text-stone-400">••••••••</td>
           <td class="py-2.5 px-3 text-center">${rolBadge}</td>
           <td class="py-2.5 px-3.5 text-center font-bold text-stone-800">${grupoText}</td>
           <td class="py-2.5 px-3 text-center text-stone-600">${cicloText}</td>
@@ -3004,7 +3004,7 @@
     document.getElementById('btnOpenNuevoDocenteModal')?.addEventListener('click', () => {
       document.getElementById('nuevoDocenteNombre').value = '';
       document.getElementById('nuevoDocenteUsuario').value = '';
-      document.getElementById('nuevoDocentePassword').value = '123';
+      document.getElementById('nuevoDocentePassword').value = '';
       document.getElementById('nuevoDocenteGrado').value = '6';
       document.getElementById('nuevoDocenteSeccion').value = 'B';
       document.getElementById('nuevoDocenteCiclo').value = (state.schoolConfig && state.schoolConfig.cycle) || '2026 - 2027';

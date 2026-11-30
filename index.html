@@ -1580,7 +1580,7 @@
           </div>
           <div>
             <label for="nuevoDocentePassword" class="block font-bold text-stone-700 mb-1">Contraseña / PIN</label>
-            <input id="nuevoDocentePassword" type="text" required value="123" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900" />
+            <input id="nuevoDocentePassword" type="password" required placeholder="Contraseña asignada" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900" />
           </div>
         </div>
 
@@ -1691,20 +1691,16 @@
       <p class="text-xs text-stone-600 mt-1 font-medium">
         Sistema de Control Escolar y Calificaciones
       </p>
-      <div class="mt-2 flex flex-col items-center gap-1">
+      <div class="mt-2 flex flex-col items-center">
         <span class="px-3 py-1 rounded-full bg-stone-200 text-stone-700 text-[11px] font-semibold">
           Escuela Primaria Federal Salvador Zubirán Anchondo
-        </span>
-        <span class="text-[10px] text-stone-600 bg-amber-100/80 border border-amber-300/80 rounded-full px-3 py-0.5">
-          Director: usuario <code class="font-bold text-stone-900">ADMINISTRADOR</code> · clave <code class="font-bold text-stone-900">123</code>
         </span>
       </div>
 
       <form id="authLoginForm" class="mt-5 space-y-4 text-left text-xs">
         <div>
-          <label for="loginUsernameInput" class="block font-bold text-stone-700 mb-1.5 flex items-center justify-between">
-            <span>Usuario del Sistema</span>
-            <span class="text-[10px] text-stone-500 font-normal">ADMINISTRADOR o cchavarria</span>
+          <label for="loginUsernameInput" class="block font-bold text-stone-700 mb-1.5">
+            Usuario
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-stone-400">
@@ -1716,7 +1712,7 @@
               id="loginUsernameInput" 
               type="text" 
               required 
-              placeholder="Usuario (ej. ADMINISTRADOR)"
+              placeholder="Ingresa tu usuario"
               autocomplete="username"
               class="w-full bg-white border border-stone-300 rounded-xl pl-10 pr-3.5 py-2.5 font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-900/40 transition" 
             />
@@ -1724,9 +1720,8 @@
         </div>
 
         <div>
-          <label for="loginPasswordInput" class="block font-bold text-stone-700 mb-1.5 flex items-center justify-between">
-            <span>Contraseña / PIN</span>
-            <span class="text-[10px] text-stone-500 font-normal">Clave de acceso</span>
+          <label for="loginPasswordInput" class="block font-bold text-stone-700 mb-1.5">
+            Contraseña
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-stone-400">
