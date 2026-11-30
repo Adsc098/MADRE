@@ -1457,7 +1457,9 @@
     showToast(`✓ Reporte PDF de asistencia descargado: ${safeFilename}`);
   }
 
-  // --- REINICIO DE REGISTROS (CALIFICAR TODO DE 0) ---
+  // --- REINICIO Y RESTABLECIMIENTO DE REGISTROS (CALIFICAR TODO DE 0) ---
+  let lastClearedBackup = null;
+
   function openLimpiarCalificacionesModal() {
     const modal = document.getElementById('modalConfirmarLimpiarCalificaciones');
     if (!modal) return;
@@ -1473,6 +1475,12 @@
   }
 
   function executeLimpiarCalificaciones() {
+    // 1. Respaldar calificaciones previas para que el usuario pueda "Restablecer lo que recién borró"
+    try {
+      lastClearedBackup = JSON.parse(JSON.stringify(state.students));
+      localStorage.setItem('sicep_backup_recien_borrado', JSON.stringify(lastClearedBackup));
+    } catch (e) {}
+
     const alcance = document.querySelector('input[name="rdoLimpiarAlcance"]:checked')?.value || 'PERIODO_ACTUAL';
     const period = state.currentPeriod;
 
@@ -1500,6 +1508,35 @@
     closeLimpiarCalificacionesModal();
     renderAllActiveViews();
     showToast('✓ Calificaciones restablecidas a 0. Listo para calificar nuevamente.');
+  }
+
+  function restoreRecienBorrado() {
+    let backup = lastClearedBackup;
+    if (!backup) {
+      try {
+        const saved = localStorage.getItem('sicep_backup_recien_borrado');
+        if (saved) backup = JSON.parse(saved);
+      } catch (e) {}
+    }
+
+    if (!backup || !Array.isArray(backup) || backup.length === 0) {
+      showToast('⚠️ No hay calificaciones borradas recientemente para restablecer');
+      return;
+    }
+
+    let countRestored = 0;
+    backup.forEach(savedStu => {
+      const target = state.students.find(s => s.id === savedStu.id || s.no === savedStu.no);
+      if (target) {
+        if (savedStu.grades) target.grades = JSON.parse(JSON.stringify(savedStu.grades));
+        if (savedStu.weighted) target.weighted = JSON.parse(JSON.stringify(savedStu.weighted));
+        countRestored++;
+      }
+    });
+
+    saveState(true, `Restablecidas las calificaciones de ${countRestored} alumnos`);
+    renderAllActiveViews();
+    showToast(`✓ Se han restablecido las calificaciones de ${countRestored} alumnos que se habían borrado`);
   }
 
   function setGradeInputMode(mode) {
@@ -3019,16 +3056,9 @@
       renderAllActiveViews();
     });
 
-    document.getElementById('btnResetOriginalExcelWeighted').addEventListener('click', () => {
-      state.students.forEach(s => {
-        const orig = ORIGINAL_HOJA2_SEED[s.no];
-        s.weighted[state.currentPeriod] = orig
-          ? { ...orig }
-          : { examen: null, tareas: null, trabajos: null, muestreos: null, proyectos: null, participacion: null, disciplina: null };
-      });
-      saveState(true, 'Restaurados exactamente los 5 registros de la Hoja 2 del Excel original');
-      renderAllActiveViews();
-    });
+    // Restablecer lo que recién se borró / limpió
+    document.getElementById('btnRestablecerRecienBorrado')?.addEventListener('click', restoreRecienBorrado);
+    document.getElementById('btnRestablecerRecienBorradoCap')?.addEventListener('click', restoreRecienBorrado);
 
     // Conversion Tables Modal (Hoja 3)
     const openConversion = () => {
