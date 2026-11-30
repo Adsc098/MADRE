@@ -145,6 +145,23 @@ CREATE TABLE IF NOT EXISTS incidencias_alumno (
   FOREIGN KEY (id_alumno) REFERENCES alumnos(id_alumno) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
+-- -----------------------------------------------------------------------------
+-- 9. TABLA: asistencias (Control Diario de Asistencias y Justificantes)
+-- Permite a docentes y al director registrar y auditar asistencia diaria
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS asistencias (
+  id_asistencia INT AUTO_INCREMENT PRIMARY KEY,
+  id_alumno INT NOT NULL,
+  fecha DATE NOT NULL,
+  estado ENUM('PRESENTE', 'FALTA', 'RETARDO', 'JUSTIFICADO') NOT NULL DEFAULT 'PRESENTE',
+  motivo_justificante TEXT NULL,
+  registrado_por VARCHAR(150) NULL,
+  creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  FOREIGN KEY (id_alumno) REFERENCES alumnos(id_alumno) ON DELETE CASCADE,
+  UNIQUE KEY uk_alumno_fecha (id_alumno, fecha)
+) ENGINE=InnoDB;
+
 -- =============================================================================
 -- INSERCIÓN DE DATOS INICIALES (SEED DATA DEL ARCHIVO OFICIAL)
 -- =============================================================================

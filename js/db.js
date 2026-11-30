@@ -287,6 +287,69 @@ const AppDB = (function () {
     return { success: false, error: 'Modo local: Requiere conexión a MySQL' };
   }
 
+  // --- MÓDULO DE ASISTENCIA Y JUSTIFICANTES ---
+  async function getAsistencias(id_grupo, fecha) {
+    if (currentMode === 'mysql') {
+      try {
+        const url = `${apiUrl}/asistencias?id_grupo=${encodeURIComponent(id_grupo || '')}&fecha=${encodeURIComponent(fecha || '')}`;
+        const res = await fetch(url);
+        if (res.ok) {
+          return await res.json();
+        }
+      } catch (e) {
+        console.warn('⚠️ SICEP DB: Error cargando asistencias de MySQL:', e);
+      }
+    }
+
+    try {
+      const key = `sicep_asistencias_${id_grupo}_${fecha}`;
+      const saved = localStorage.getItem(key);
+      if (saved) {
+        return JSON.parse(saved);
+      }
+    } catch (e) {
+      console.warn('⚠️ SICEP DB: Error cargando asistencias de localStorage:', e);
+    }
+    return { success: true, fecha, id_grupo, asistencias: [], resumen: { total: 0, presentes: 0, faltas: 0, retardos: 0, justificados: 0, porcentaje: 100 } };
+  }
+
+  async function saveAsistencias(payload) {
+    try {
+      const key = `sicep_asistencias_${payload.id_grupo}_${payload.fecha}`;
+      localStorage.setItem(key, JSON.stringify(payload));
+    } catch (e) {}
+
+    if (currentMode === 'mysql') {
+      try {
+        const res = await fetch(`${apiUrl}/asistencias/guardar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      } catch (e) {
+        return { success: false, error: String(e) };
+      }
+    }
+    return { success: true, mode: 'local' };
+  }
+
+  async function saveJustificante(payload) {
+    if (currentMode === 'mysql') {
+      try {
+        const res = await fetch(`${apiUrl}/asistencias/justificante`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      } catch (e) {
+        return { success: false, error: String(e) };
+      }
+    }
+    return { success: true, mode: 'local' };
+  }
+
   return {
     init,
     loadState,
@@ -298,6 +361,9 @@ const AppDB = (function () {
     deleteDocente,
     createIncident,
     deleteIncident,
+    getAsistencias,
+    saveAsistencias,
+    saveJustificante,
     getMode,
     getApiUrl,
     setApiUrl,

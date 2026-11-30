@@ -87,8 +87,23 @@ def init_database(force=False):
                     count = res_c[0] if isinstance(res_c, tuple) else list(res_c.values())[0]
                     if count > 0:
                         cur.execute("INSERT IGNORE INTO docentes (id_docente, nombre_completo, usuario, password_pin, email, rol) VALUES (2, 'DIRECTOR GENERAL', 'ADMINISTRADOR', '123', 'director@escuela.edu.mx', 'admin');")
+                        cur.execute("""
+                            CREATE TABLE IF NOT EXISTS asistencias (
+                              id_asistencia INT AUTO_INCREMENT PRIMARY KEY,
+                              id_alumno INT NOT NULL,
+                              fecha DATE NOT NULL,
+                              estado ENUM('PRESENTE', 'FALTA', 'RETARDO', 'JUSTIFICADO') NOT NULL DEFAULT 'PRESENTE',
+                              motivo_justificante TEXT NULL,
+                              registrado_por VARCHAR(150) NULL,
+                              creado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                              actualizado_en TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                              FOREIGN KEY (id_alumno) REFERENCES alumnos(id_alumno) ON DELETE CASCADE,
+                              UNIQUE KEY uk_alumno_fecha (id_alumno, fecha)
+                            ) ENGINE=InnoDB;
+                        """)
                         print(f"[✓] Base de datos '{DB_NAME}' ya configurada con {count} alumnos.")
                         print("[✓] Cuenta Administrador (DIRECTOR) asegurada (Usuario: ADMINISTRADOR / Clave: 123).")
+                        print("[✓] Tabla de asistencias y justificantes verificada.")
                         print("[✓] SEGURIDAD: Datos existentes preservados intactos. No se realiza ninguna sobreescritura.")
                         conn.close()
                         return True

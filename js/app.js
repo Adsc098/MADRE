@@ -1038,6 +1038,247 @@
     }).join('');
   }
 
+  // ===================================================================
+  // SECTION: CONTROL DE ASISTENCIA Y JUSTIFICANTES DE ALUMNOS
+  // ===================================================================
+  let currentAsistenciaRecords = [];
+  let currentAsistenciaFilter = 'ALL';
+  let currentAsistenciaSearch = '';
+
+  async function renderAsistenciaView() {
+    const tbody = document.getElementById('asistenciaTableBody');
+    if (!tbody) return;
+
+    const grpBadge = document.getElementById('asistenciaGrupoBadge');
+    if (grpBadge) {
+      grpBadge.textContent = `${state.schoolConfig.group || 'Grupo'} · Ciclo Escolar ${state.schoolConfig.cycle || '2026 - 2027'}`;
+    }
+
+    // Modo Auditoría de Dirección
+    const currentUser = getCurrentUser();
+    const isAdmin = currentUser && (currentUser.rol === 'admin' || currentUser.rol === 'director');
+    const adminNotice = document.getElementById('asistenciaAdminNotice');
+    const adminNoticeText = document.getElementById('asistenciaAdminNoticeText');
+    if (adminNotice) {
+      if (isAdmin) {
+        adminNotice.classList.remove('hidden');
+        if (adminNoticeText) {
+          adminNoticeText.textContent = `Visualizando y auditando asistencias del grupo ${state.schoolConfig.group} (${state.schoolConfig.teacher}). Puedes registrar justificantes o modificar estados directamente.`;
+        }
+      } else {
+        adminNotice.classList.add('hidden');
+      }
+    }
+
+    // Fecha seleccionada
+    const fechaInput = document.getElementById('asistenciaFechaInput');
+    if (fechaInput && !fechaInput.value) {
+      const today = new Date();
+      const yyyy = today.getFullYear();
+      const mm = String(today.getMonth() + 1).padStart(2, '0');
+      const dd = String(today.getDate()).padStart(2, '0');
+      fechaInput.value = `${yyyy}-${mm}-${dd}`;
+    }
+    const fecha = fechaInput ? fechaInput.value : new Date().toISOString().slice(0, 10);
+    const idGrupo = (state.schoolConfig && state.schoolConfig.id_grupo) || 1;
+
+    // Cargar asistencias desde backend MySQL o localStorage
+    if (typeof AppDB !== 'undefined') {
+      try {
+        const res = await AppDB.getAsistencias(idGrupo, fecha);
+        if (res && res.asistencias && res.asistencias.length > 0) {
+          currentAsistenciaRecords = res.asistencias.map(a => ({
+            id_alumno: a.id_alumno,
+            numero_lista: a.numero_lista,
+            nombre_completo: a.nombre_completo,
+            genero: a.genero,
+            estado: a.estado || 'PRESENTE',
+            motivo_justificante: a.motivo_justificante || '',
+            registrado_por: a.registrado_por || state.schoolConfig.teacher,
+            acumulado: a.acumulado || { total_presentes: 0, total_faltas: 0, total_retardos: 0, total_justificados: 0, total_dias: 0 }
+          }));
+        } else {
+          currentAsistenciaRecords = (state.students || []).map(s => ({
+            id_alumno: s.id_bd || Number(String(s.id).replace('stu_', '')) || s.no,
+            numero_lista: s.no,
+            nombre_completo: s.name,
+            genero: s.gender,
+            estado: 'PRESENTE',
+            motivo_justificante: '',
+            registrado_por: state.schoolConfig.teacher,
+            acumulado: { total_presentes: 0, total_faltas: 0, total_retardos: 0, total_justificados: 0, total_dias: 0 }
+          }));
+        }
+      } catch (err) {
+        console.warn('Error obteniendo asistencias:', err);
+      }
+    }
+
+    updateAsistenciaKPIsAndTable();
+  }
+
+  function updateAsistenciaKPIsAndTable() {
+    const tbody = document.getElementById('asistenciaTableBody');
+    if (!tbody) return;
+
+    const total = currentAsistenciaRecords.length;
+    const presentes = currentAsistenciaRecords.filter(r => r.estado === 'PRESENTE').length;
+    const faltas = currentAsistenciaRecords.filter(r => r.estado === 'FALTA').length;
+    const retardos = currentAsistenciaRecords.filter(r => r.estado === 'RETARDO').length;
+    const justificados = currentAsistenciaRecords.filter(r => r.estado === 'JUSTIFICADO').length;
+    const pct = total > 0 ? ((presentes / total) * 100).toFixed(1) : '100.0';
+
+    const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setTxt('kpiAsisTotal', total);
+    setTxt('kpiAsisPresentes', presentes);
+    setTxt('kpiAsisPctPresentes', `${pct}%`);
+    setTxt('kpiAsisFaltas', faltas);
+    setTxt('kpiAsisRetardos', retardos);
+    setTxt('kpiAsisJustificados', justificados);
+    setTxt('kpiAsisPorcentaje', `${pct}%`);
+
+    setTxt('countFilterAll', total);
+    setTxt('countFilterPresentes', presentes);
+    setTxt('countFilterFaltas', faltas);
+    setTxt('countFilterRetardos', retardos);
+    setTxt('countFilterJustificados', justificados);
+
+    const query = currentAsistenciaSearch.trim().toLowerCase();
+    const filtered = currentAsistenciaRecords.filter(r => {
+      if (query && !r.nombre_completo.toLowerCase().includes(query) && String(r.numero_lista) !== query) {
+        return false;
+      }
+      if (currentAsistenciaFilter !== 'ALL' && r.estado !== currentAsistenciaFilter) {
+        return false;
+      }
+      return true;
+    });
+
+    if (filtered.length === 0) {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="6" class="py-6 text-center text-stone-500">
+            No se encontraron alumnos que coincidan con el filtro actual.
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(r => {
+      const isPresente = r.estado === 'PRESENTE';
+      const isFalta = r.estado === 'FALTA';
+      const isRetardo = r.estado === 'RETARDO';
+      const isJustificado = r.estado === 'JUSTIFICADO';
+
+      const btnClassP = isPresente
+        ? 'bg-emerald-700 text-white font-bold shadow-sm'
+        : 'bg-stone-100 hover:bg-emerald-50 text-emerald-800 font-medium';
+      const btnClassF = isFalta
+        ? 'bg-rose-700 text-white font-bold shadow-sm'
+        : 'bg-stone-100 hover:bg-rose-50 text-rose-800 font-medium';
+      const btnClassR = isRetardo
+        ? 'bg-amber-600 text-white font-bold shadow-sm'
+        : 'bg-stone-100 hover:bg-amber-50 text-amber-800 font-medium';
+      const btnClassJ = isJustificado
+        ? 'bg-sky-700 text-white font-bold shadow-sm'
+        : 'bg-stone-100 hover:bg-sky-50 text-sky-800 font-medium';
+
+      let motivoHtml = '<span class="text-stone-400 text-[11px]">-</span>';
+      if (isJustificado) {
+        const text = r.motivo_justificante ? (r.motivo_justificante.length > 32 ? r.motivo_justificante.slice(0, 32) + '...' : r.motivo_justificante) : 'Justificado con folio';
+        motivoHtml = `
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-100 text-sky-900 border border-sky-300 font-bold text-[11px]" title="${r.motivo_justificante || ''}">
+            <span>🩺</span>
+            <span>${text}</span>
+          </div>
+        `;
+      } else if (isFalta) {
+        motivoHtml = '<span class="text-rose-700 font-semibold text-[11px] italic">Inasistencia no justificada</span>';
+      } else if (isRetardo) {
+        motivoHtml = '<span class="text-amber-800 font-semibold text-[11px]">Retardo registrado</span>';
+      } else if (isPresente) {
+        motivoHtml = '<span class="text-emerald-700 font-medium text-[11px]">Asistencia regular</span>';
+      }
+
+      const ac = r.acumulado || { total_presentes: 0, total_faltas: 0, total_retardos: 0, total_justificados: 0 };
+      const historialHtml = `
+        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-stone-100 text-stone-700 font-mono text-[10px]">
+          <span class="text-emerald-700 font-bold" title="Presentes">P:${ac.total_presentes || 0}</span>·
+          <span class="text-rose-700 font-bold" title="Faltas">F:${ac.total_faltas || 0}</span>·
+          <span class="text-amber-700 font-bold" title="Retardos">R:${ac.total_retardos || 0}</span>·
+          <span class="text-sky-700 font-bold" title="Justificados">J:${ac.total_justificados || 0}</span>
+        </span>
+      `;
+
+      return `
+        <tr class="hover:bg-amber-50/30 transition">
+          <td class="py-2.5 px-3 font-bold text-center text-stone-700">${r.numero_lista}</td>
+          <td class="py-2.5 px-3">
+            <div class="font-bold text-stone-900">${r.nombre_completo}</div>
+            <div class="text-[10px] text-stone-500 font-medium">${r.genero === 'M' ? 'Mujer' : 'Hombre'}</div>
+          </td>
+          <td class="py-2 px-2 text-center">
+            <div class="inline-flex items-center gap-1 bg-stone-200/60 p-0.5 rounded-full text-[11px]">
+              <button type="button" data-asis-set="${r.id_alumno}" data-asis-val="PRESENTE" title="Marcar Presente" class="px-2 py-0.5 rounded-full transition cursor-pointer ${btnClassP}">
+                ✓ P
+              </button>
+              <button type="button" data-asis-set="${r.id_alumno}" data-asis-val="FALTA" title="Marcar Falta" class="px-2 py-0.5 rounded-full transition cursor-pointer ${btnClassF}">
+                ✕ F
+              </button>
+              <button type="button" data-asis-set="${r.id_alumno}" data-asis-val="RETARDO" title="Marcar Retardo" class="px-2 py-0.5 rounded-full transition cursor-pointer ${btnClassR}">
+                ⏰ R
+              </button>
+              <button type="button" data-asis-set="${r.id_alumno}" data-asis-val="JUSTIFICADO" title="Marcar Justificado" class="px-2 py-0.5 rounded-full transition cursor-pointer ${btnClassJ}">
+                📋 J
+              </button>
+            </div>
+          </td>
+          <td class="py-2.5 px-3">${motivoHtml}</td>
+          <td class="py-2.5 px-3 text-center">${historialHtml}</td>
+          <td class="py-2.5 px-3 text-right">
+            <button
+              type="button"
+              data-open-justificante="${r.id_alumno}"
+              data-nombre-alumno="${r.nombre_completo}"
+              data-no-alumno="${r.numero_lista}"
+              data-motivo="${r.motivo_justificante || ''}"
+              class="px-3 py-1 rounded-full bg-sky-800 hover:bg-sky-900 text-white font-bold text-[11px] shadow-sm transition cursor-pointer inline-flex items-center gap-1"
+            >
+              <span>+ Justificante</span>
+            </button>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  }
+
+  function openJustificanteModal(idAlumno, nombreAlumno, noAlumno, motivoActual) {
+    const modal = document.getElementById('modalJustificante');
+    if (!modal) return;
+
+    document.getElementById('justificanteIdAlumno').value = idAlumno;
+    document.getElementById('justificanteNoListaBadge').textContent = `#${noAlumno}`;
+    document.getElementById('justificanteNombreAlumno').textContent = nombreAlumno;
+    document.getElementById('justificanteGrupoText').textContent = `${state.schoolConfig.group || ''} · ${state.schoolConfig.cycle || ''}`;
+
+    const fechaInput = document.getElementById('asistenciaFechaInput');
+    const selectedDate = fechaInput ? fechaInput.value : new Date().toISOString().slice(0, 10);
+    document.getElementById('justificanteFecha').value = selectedDate;
+
+    document.getElementById('justificanteMotivoDetalle').value = motivoActual || '';
+
+    const u = getCurrentUser();
+    const docName = (u && u.nombre) || state.schoolConfig.teacher || 'Docente Titular';
+    document.getElementById('justificanteAutorizadoPor').value = docName;
+
+    modal.classList.remove('hidden');
+  }
+
+  const closeJustificanteModal = () => {
+    document.getElementById('modalJustificante')?.classList.add('hidden');
+  };
+
   function setGradeInputMode(mode) {
     if (mode !== 'decimal' && mode !== 'entero') mode = 'decimal';
     state.gradeInputMode = mode;
@@ -2199,7 +2440,7 @@
   // NAVIGATION & VIEW CONTROLLER
   // ===================================================================
   function switchView(viewName) {
-    const validViews = ['inicio', 'alumnos', 'captura', 'evaluaciones', 'reportes', 'configuracion'];
+    const validViews = ['inicio', 'alumnos', 'asistencia', 'captura', 'evaluaciones', 'reportes', 'configuracion'];
     if (!validViews.includes(viewName)) return;
 
     if (viewName === 'configuracion') {
@@ -2232,6 +2473,7 @@
     const titles = {
       inicio: ['Panel General · ' + state.schoolConfig.group, 'Monitoreo académico en tiempo real, evaluación formativa y control ponderado del grupo.'],
       alumnos: ['Gestión de Alumnos · ' + state.schoolConfig.group, 'Administración del padrón estudiantil, expedientes individuales e importación/exportación Excel.'],
+      asistencia: ['Control Diario de Asistencias y Justificantes · ' + state.schoolConfig.group, 'Pase de lista diario, registro de inasistencias, retardos y emisión de justificantes oficiales.'],
       captura: ['Captura de Calificaciones · Campos Formativos', 'Edición directa rápida de Lenguajes, Saberes, Ética y De lo Humano con suma y promedio automáticos.'],
       evaluaciones: ['Control de Evaluación y Ponderaciones (100%)', 'Captura de aciertos, tareas, trabajos concluidos, muestreos/proyectos, participación y disciplina.'],
       reportes: ['Generación de Reportes Oficiales (Excel y PDF)', 'Descarga el libro .xlsx con fórmulas activas o genera reportes PDF grupales e individuales listos para impresión.'],
@@ -2249,6 +2491,7 @@
     renderHeaderAndConfig();
     renderDashboard();
     renderStudentDirectory();
+    renderAsistenciaView();
     renderCapturaTable();
     renderWeightedTable();
     renderReportsSection();
@@ -3183,6 +3426,177 @@
         }
       });
     }
+
+    // Evento de Selección de Grupo para Auditoría del Director
+    document.getElementById('adminGroupSelect')?.addEventListener('change', async (e) => {
+      const gid = e.target.value;
+      if (!gid) return;
+      if (typeof AppDB !== 'undefined' && AppDB.getMode() === 'mysql') {
+        const res = await AppDB.loadState(buildDefaultState, { id_grupo: gid });
+        if (res && res.state) {
+          state = {
+            ...state,
+            ...res.state,
+            schoolConfig: { ...state.schoolConfig, ...(res.state.schoolConfig || {}) },
+            students: res.state.students || []
+          };
+          showToast(`Auditoría activada: ${state.schoolConfig.group} (${state.schoolConfig.teacher})`);
+          renderAllActiveViews();
+        }
+      }
+    });
+
+    // Eventos del módulo de Asistencia
+    document.addEventListener('click', async (e) => {
+      // 1. Botón para cambiar estado individual (P, F, R, J)
+      const asisBtn = e.target.closest('[data-asis-set]');
+      if (asisBtn) {
+        const idAlumno = Number(asisBtn.dataset.asisSet);
+        const val = asisBtn.dataset.asisVal;
+        const rec = currentAsistenciaRecords.find(r => r.id_alumno === idAlumno);
+        if (rec) {
+          rec.estado = val;
+          if (val === 'PRESENTE') {
+            rec.motivo_justificante = '';
+          }
+          updateAsistenciaKPIsAndTable();
+        }
+        return;
+      }
+
+      // 2. Botón para abrir modal de justificante
+      const justBtn = e.target.closest('[data-open-justificante]');
+      if (justBtn) {
+        openJustificanteModal(
+          justBtn.dataset.openJustificante,
+          justBtn.dataset.nombreAlumno,
+          justBtn.dataset.noAlumno,
+          justBtn.dataset.motivo
+        );
+        return;
+      }
+
+      // 3. Botones de filtro de asistencia
+      const filterBtn = e.target.closest('.btn-asis-filter');
+      if (filterBtn) {
+        document.querySelectorAll('.btn-asis-filter').forEach(b => {
+          b.className = 'btn-asis-filter px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-800 font-semibold transition text-[11px] cursor-pointer';
+        });
+        filterBtn.className = 'btn-asis-filter px-3 py-1 rounded-full bg-stone-900 text-white font-bold transition text-[11px] cursor-pointer';
+        currentAsistenciaFilter = filterBtn.dataset.asisFilter || 'ALL';
+        updateAsistenciaKPIsAndTable();
+        return;
+      }
+    });
+
+    // Búsqueda en asistencia
+    document.getElementById('asistenciaSearchInput')?.addEventListener('input', (e) => {
+      currentAsistenciaSearch = e.target.value;
+      updateAsistenciaKPIsAndTable();
+    });
+
+    // Control de fechas: Anterior, Siguiente, Hoy y Cambio manual
+    document.getElementById('btnAsistenciaPrevDay')?.addEventListener('click', () => {
+      const fInput = document.getElementById('asistenciaFechaInput');
+      if (!fInput) return;
+      const d = new Date(fInput.value + 'T00:00:00');
+      d.setDate(d.getDate() - 1);
+      fInput.value = d.toISOString().slice(0, 10);
+      renderAsistenciaView();
+    });
+
+    document.getElementById('btnAsistenciaNextDay')?.addEventListener('click', () => {
+      const fInput = document.getElementById('asistenciaFechaInput');
+      if (!fInput) return;
+      const d = new Date(fInput.value + 'T00:00:00');
+      d.setDate(d.getDate() + 1);
+      fInput.value = d.toISOString().slice(0, 10);
+      renderAsistenciaView();
+    });
+
+    document.getElementById('btnAsistenciaToday')?.addEventListener('click', () => {
+      const fInput = document.getElementById('asistenciaFechaInput');
+      if (!fInput) return;
+      const d = new Date();
+      fInput.value = d.toISOString().slice(0, 10);
+      renderAsistenciaView();
+    });
+
+    document.getElementById('asistenciaFechaInput')?.addEventListener('change', () => {
+      renderAsistenciaView();
+    });
+
+    // Marcar Todos Presentes
+    document.getElementById('btnAsistenciaMarcarPresentes')?.addEventListener('click', () => {
+      currentAsistenciaRecords.forEach(r => {
+        r.estado = 'PRESENTE';
+        r.motivo_justificante = '';
+      });
+      updateAsistenciaKPIsAndTable();
+      showToast('✓ Todos los alumnos marcados como PRESENTES');
+    });
+
+    // Guardar Asistencias del Día
+    document.getElementById('btnGuardarAsistencias')?.addEventListener('click', async () => {
+      const fecha = document.getElementById('asistenciaFechaInput')?.value || new Date().toISOString().slice(0, 10);
+      const u = getCurrentUser();
+      const registradoPor = (u && u.nombre) || state.schoolConfig.teacher;
+      const idGrupo = (state.schoolConfig && state.schoolConfig.id_grupo) || 1;
+
+      const payload = {
+        id_grupo: idGrupo,
+        fecha: fecha,
+        registrado_por: registradoPor,
+        asistencias: currentAsistenciaRecords.map(r => ({
+          id_alumno: r.id_alumno,
+          estado: r.estado,
+          motivo_justificante: r.motivo_justificante
+        }))
+      };
+
+      const res = await AppDB.saveAsistencias(payload);
+      if (res && res.success) {
+        showToast(`✓ Asistencias del ${fecha} guardadas exitosamente`);
+        renderAsistenciaView();
+      } else {
+        showToast('Error al guardar asistencias: ' + (res.error || 'Intente nuevamente'));
+      }
+    });
+
+    // Formulario Modal Justificante
+    document.getElementById('closeModalJustificanteBtn')?.addEventListener('click', closeJustificanteModal);
+    document.getElementById('cancelModalJustificanteBtn')?.addEventListener('click', closeJustificanteModal);
+
+    document.getElementById('formRegistrarJustificante')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const idAlumno = Number(document.getElementById('justificanteIdAlumno').value);
+      const fecha = document.getElementById('justificanteFecha').value;
+      const tipoMotivo = document.getElementById('justificanteTipoMotivo').value;
+      const detalle = document.getElementById('justificanteMotivoDetalle').value.trim();
+      const autoriza = document.getElementById('justificanteAutorizadoPor').value.trim();
+
+      const motivoCompleto = detalle ? `${tipoMotivo}: ${detalle}` : tipoMotivo;
+
+      const res = await AppDB.saveJustificante({
+        id_alumno: idAlumno,
+        fecha: fecha,
+        motivo_justificante: motivoCompleto,
+        registrado_por: autoriza
+      });
+
+      if (res && res.success) {
+        const rec = currentAsistenciaRecords.find(r => r.id_alumno === idAlumno);
+        if (rec) {
+          rec.estado = 'JUSTIFICADO';
+          rec.motivo_justificante = motivoCompleto;
+        }
+        closeJustificanteModal();
+        showToast('✓ Justificante registrado y acreditado exitosamente');
+        updateAsistenciaKPIsAndTable();
+      } else {
+        showToast('Error al registrar justificante: ' + (res.error || 'Intente nuevamente'));
+      }
+    });
   }
 
   function openStudentFormModal(studentId) {

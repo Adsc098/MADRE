@@ -204,6 +204,21 @@
             </span>
           </button>
 
+          <!-- 3. Asistencia -->
+          <button
+            type="button"
+            data-nav="asistencia"
+            class="nav-item-btn group relative w-11 h-11 rounded-full flex items-center justify-center text-white/90 hover:bg-white/25 transition"
+            title="3. Pase de Lista y Asistencia de Alumnos"
+          >
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/>
+            </svg>
+            <span class="hidden lg:group-hover:block absolute left-14 bg-white text-stone-900 text-xs font-semibold px-2.5 py-1 rounded-lg shadow-lg whitespace-nowrap z-50 pointer-events-none">
+              Asistencia
+            </span>
+          </button>
+
           <!-- 3. Captura de calificaciones -->
           <button
             type="button"
@@ -658,6 +673,171 @@
                   </tr>
                 </thead>
                 <tbody id="studentDirectoryTableBody" class="divide-y divide-stone-200/70"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- =================================================================== -->
+        <!-- SECTION: ASISTENCIA Y JUSTIFICANTES DE ALUMNOS                      -->
+        <!-- =================================================================== -->
+        <section id="view-asistencia" class="hidden animate-view space-y-4">
+          <div class="glass-card rounded-3xl p-5">
+            <!-- Header bar with Title, Date Controls and Quick Actions -->
+            <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-stone-300/70">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-2.5 py-0.5 rounded-full bg-stone-900 text-amber-200 text-[11px] font-bold uppercase">Módulo de Asistencia</span>
+                  <span id="asistenciaGrupoBadge" class="text-xs text-stone-600 font-medium">6° "A" · Ciclo Escolar 2026 - 2027</span>
+                </div>
+                <h2 class="text-lg font-bold text-stone-900 mt-1">Control Diario de Asistencias y Justificantes</h2>
+                <p class="text-xs text-stone-600">
+                  Realiza el pase de lista diario seleccionando el estado por alumno. Justifica inasistencias por recetas médicas o permisos institucionales.
+                </p>
+              </div>
+
+              <!-- Date Picker & Quick Actions Toolbar -->
+              <div class="flex flex-wrap items-center gap-2.5">
+                <!-- Date Stepper -->
+                <div class="flex items-center bg-stone-100/90 border border-stone-300 rounded-full p-1 shadow-inner">
+                  <button id="btnAsistenciaPrevDay" type="button" title="Día Anterior" class="w-8 h-8 rounded-full bg-white hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-xs transition shadow-sm cursor-pointer">
+                    ‹
+                  </button>
+                  <input id="asistenciaFechaInput" type="date" class="bg-transparent border-0 px-3 py-1 font-bold text-xs text-stone-900 focus:outline-none cursor-pointer" />
+                  <button id="btnAsistenciaNextDay" type="button" title="Día Siguiente" class="w-8 h-8 rounded-full bg-white hover:bg-stone-200 text-stone-700 flex items-center justify-center font-bold text-xs transition shadow-sm cursor-pointer">
+                    ›
+                  </button>
+                  <button id="btnAsistenciaToday" type="button" class="ml-1 px-3 py-1 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 text-[11px] font-bold transition cursor-pointer">
+                    Hoy
+                  </button>
+                </div>
+
+                <!-- Mark all present button -->
+                <button
+                  id="btnAsistenciaMarcarPresentes"
+                  type="button"
+                  title="Marcar a todos los alumnos como Presentes en esta fecha"
+                  class="px-3.5 py-2 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
+                  </svg>
+                  <span>Todos Presentes</span>
+                </button>
+
+                <!-- Save attendance button -->
+                <button
+                  id="btnGuardarAsistencias"
+                  type="button"
+                  class="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs shadow-md flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 7H5a2 2 0 00-2 2v9a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-3m-1 4l-3 3m0 0l-3-3m3 3V4"/>
+                  </svg>
+                  <span>Guardar Lista del Día</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Director Audit Notice Banner (Dynamic: shown when admin is logged in) -->
+            <div id="asistenciaAdminNotice" class="hidden my-3 p-3 rounded-2xl bg-amber-500/10 border border-amber-400/40 text-amber-900 text-xs flex items-center justify-between">
+              <div class="flex items-center gap-2">
+                <span class="text-base">👔</span>
+                <div>
+                  <span class="font-bold">Modo Supervisión de Dirección:</span>
+                  <span id="asistenciaAdminNoticeText" class="ml-1 text-amber-800">Visualizando y auditando asistencias del docente seleccionado.</span>
+                </div>
+              </div>
+              <span class="text-[11px] font-semibold bg-amber-200/80 text-amber-900 px-2.5 py-0.5 rounded-full">Acceso Director</span>
+            </div>
+
+            <!-- 5 Bento KPI Summary Cards for the selected date -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 my-4">
+              <!-- Total -->
+              <div class="glass-card rounded-2xl p-3 bg-white/70 border border-stone-200 text-center">
+                <span class="text-[10px] font-bold uppercase text-stone-500">Matrícula Total</span>
+                <div id="kpiAsisTotal" class="text-2xl font-black text-stone-900 mt-0.5">36</div>
+                <span class="text-[10px] text-stone-600">Alumnos inscritos</span>
+              </div>
+              <!-- Presentes -->
+              <div class="glass-card rounded-2xl p-3 bg-emerald-50/70 border border-emerald-200 text-center">
+                <span class="text-[10px] font-bold uppercase text-emerald-700">Presentes</span>
+                <div id="kpiAsisPresentes" class="text-2xl font-black text-emerald-800 mt-0.5">35</div>
+                <span id="kpiAsisPctPresentes" class="text-[10px] text-emerald-600 font-semibold">97.2%</span>
+              </div>
+              <!-- Faltas -->
+              <div class="glass-card rounded-2xl p-3 bg-rose-50/70 border border-rose-200 text-center">
+                <span class="text-[10px] font-bold uppercase text-rose-700">Faltas</span>
+                <div id="kpiAsisFaltas" class="text-2xl font-black text-rose-700 mt-0.5">0</div>
+                <span class="text-[10px] text-rose-600">Inasistencias</span>
+              </div>
+              <!-- Retardos -->
+              <div class="glass-card rounded-2xl p-3 bg-amber-50/70 border border-amber-200 text-center">
+                <span class="text-[10px] font-bold uppercase text-amber-800">Retardos</span>
+                <div id="kpiAsisRetardos" class="text-2xl font-black text-amber-800 mt-0.5">0</div>
+                <span class="text-[10px] text-amber-700">Llegadas tarde</span>
+              </div>
+              <!-- Justificados -->
+              <div class="glass-card rounded-2xl p-3 bg-sky-50/70 border border-sky-200 text-center">
+                <span class="text-[10px] font-bold uppercase text-sky-800">Justificados</span>
+                <div id="kpiAsisJustificados" class="text-2xl font-black text-sky-800 mt-0.5">1</div>
+                <span class="text-[10px] text-sky-700 font-semibold">Con comprobante</span>
+              </div>
+              <!-- % Asistencia -->
+              <div class="glass-card rounded-2xl p-3 bg-stone-900 text-white border border-stone-800 text-center flex flex-col justify-center">
+                <span class="text-[10px] font-bold uppercase text-amber-300">Asistencia Global</span>
+                <div id="kpiAsisPorcentaje" class="text-2xl font-black text-white mt-0.5">97.2%</div>
+                <span class="text-[10px] text-stone-300">Del grupo en el día</span>
+              </div>
+            </div>
+
+            <!-- Filter & Search Bar for Attendance Table -->
+            <div class="flex flex-col sm:flex-row items-center justify-between gap-3 my-3">
+              <div class="w-full sm:w-80">
+                <input
+                  id="asistenciaSearchInput"
+                  type="text"
+                  placeholder="Buscar alumno por nombre o número de lista..."
+                  class="w-full bg-white/90 border border-stone-300 rounded-xl px-3.5 py-2 text-xs text-stone-900 focus:outline-none focus:border-stone-800"
+                />
+              </div>
+
+              <!-- Quick Filter Pills -->
+              <div class="flex items-center gap-1.5 overflow-x-auto max-w-full pb-1 text-xs">
+                <button type="button" data-asis-filter="ALL" class="btn-asis-filter px-3 py-1 rounded-full bg-stone-900 text-white font-bold transition text-[11px] cursor-pointer">
+                  Todos (<span id="countFilterAll">36</span>)
+                </button>
+                <button type="button" data-asis-filter="PRESENTE" class="btn-asis-filter px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-emerald-800 font-semibold transition text-[11px] cursor-pointer">
+                  Presentes (<span id="countFilterPresentes">35</span>)
+                </button>
+                <button type="button" data-asis-filter="FALTA" class="btn-asis-filter px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-rose-800 font-semibold transition text-[11px] cursor-pointer">
+                  Faltas (<span id="countFilterFaltas">0</span>)
+                </button>
+                <button type="button" data-asis-filter="RETARDO" class="btn-asis-filter px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-amber-800 font-semibold transition text-[11px] cursor-pointer">
+                  Retardos (<span id="countFilterRetardos">0</span>)
+                </button>
+                <button type="button" data-asis-filter="JUSTIFICADO" class="btn-asis-filter px-3 py-1 rounded-full bg-stone-100 hover:bg-stone-200 text-sky-800 font-semibold transition text-[11px] cursor-pointer">
+                  Justificados (<span id="countFilterJustificados">1</span>)
+                </button>
+              </div>
+            </div>
+
+            <!-- Attendance Table -->
+            <div class="overflow-x-auto rounded-2xl border border-stone-200/80 bg-white/80">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-stone-300 text-stone-600 uppercase text-[11px] bg-stone-900/5">
+                    <th class="py-3 px-3 font-bold w-12 text-center">No.</th>
+                    <th class="py-3 px-3 font-bold">Nombre Completo del Alumno</th>
+                    <th class="py-3 px-3 font-bold text-center">Estado del Día</th>
+                    <th class="py-3 px-3 font-bold">Justificante / Observación</th>
+                    <th class="py-3 px-3 font-bold text-center">Historial Ciclo</th>
+                    <th class="py-3 px-3 font-bold text-right">Acción Justificante</th>
+                  </tr>
+                </thead>
+                <tbody id="asistenciaTableBody" class="divide-y divide-stone-200/70">
+                  <!-- Populated dynamically by renderAsistenciaTable() -->
+                </tbody>
               </table>
             </div>
           </div>
@@ -1344,6 +1524,9 @@
         <button type="button" data-nav="alumnos" class="dock-item-btn px-4 py-2 rounded-full text-xs text-white/95 hover:bg-white/20 transition whitespace-nowrap">
           Alumnos
         </button>
+        <button type="button" data-nav="asistencia" class="dock-item-btn px-4 py-2 rounded-full text-xs text-white/95 hover:bg-white/20 transition whitespace-nowrap">
+          Asistencia
+        </button>
         <button type="button" data-nav="captura" class="dock-item-btn px-4 py-2 rounded-full text-xs text-white/95 hover:bg-white/20 transition whitespace-nowrap">
           Captura de Calificaciones
         </button>
@@ -1671,6 +1854,70 @@
         <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
           <button type="button" id="cancelAsignarGrupoBtn" class="px-4 py-2 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold cursor-pointer">Cancelar</button>
           <button type="submit" id="submitAsignarGrupoBtn" class="px-5 py-2 rounded-full bg-amber-700 hover:bg-amber-800 text-white font-bold shadow cursor-pointer">Guardar Asignación</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal: Registrar Justificante de Inasistencia -->
+  <div id="modalJustificante" class="hidden fixed inset-0 z-50 bg-stone-950/60 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="glass-card bg-stone-50/95 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-white text-xs">
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-stone-200">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-sky-800 text-white font-bold text-[11px] uppercase">Control de Inasistencias</span>
+          <h3 class="text-base font-black text-stone-900 mt-1">Registrar Justificante de Inasistencia</h3>
+          <p class="text-xs text-stone-600">Acredita la falta del alumno con comprobante médico o institucional</p>
+        </div>
+        <button id="closeModalJustificanteBtn" type="button" class="w-8 h-8 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-sm cursor-pointer">✕</button>
+      </div>
+
+      <form id="formRegistrarJustificante" class="mt-4 space-y-3.5">
+        <input type="hidden" id="justificanteIdAlumno" />
+
+        <div class="p-3 bg-stone-100 rounded-2xl border border-stone-200 flex items-center gap-3">
+          <div class="w-10 h-10 rounded-full bg-stone-900 text-amber-200 font-black flex items-center justify-center text-sm" id="justificanteNoListaBadge">
+            #1
+          </div>
+          <div>
+            <h4 class="font-bold text-stone-900 text-sm" id="justificanteNombreAlumno">ACOSTA MATEOS ITZEL ALEJANDRA</h4>
+            <p class="text-[11px] text-stone-600" id="justificanteGrupoText">6° A · Ciclo Escolar 2026 - 2027</p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="justificanteFecha" class="block font-bold text-stone-700 mb-1">Fecha de la Falta</label>
+            <input id="justificanteFecha" type="date" required class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900 text-xs" />
+          </div>
+
+          <div>
+            <label for="justificanteTipoMotivo" class="block font-bold text-stone-700 mb-1">Tipo de Justificación</label>
+            <select id="justificanteTipoMotivo" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900 text-xs">
+              <option value="Receta médica / Motivo de salud">🩺 Receta médica / Salud</option>
+              <option value="Permiso familiar autorizado">👨‍👩‍👧 Permiso familiar justificado</option>
+              <option value="Cita médica especialista">🏥 Cita con especialista</option>
+              <option value="Trámite oficial / Documental">📄 Trámite oficial</option>
+              <option value="Otro motivo justificado">📌 Otro motivo</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="justificanteMotivoDetalle" class="block font-bold text-stone-700 mb-1">Motivo / Descripción del Justificante</label>
+          <textarea id="justificanteMotivoDetalle" rows="3" required placeholder="Escribe la explicación detallada (ej. Presentó receta del IMSS por cuadro gripal; permiso solicitado por padres para trámite)..." class="w-full bg-white border border-stone-300 rounded-xl p-2.5 text-xs text-stone-900 focus:outline-none focus:ring-1 focus:ring-stone-900"></textarea>
+        </div>
+
+        <div>
+          <label for="justificanteAutorizadoPor" class="block font-bold text-stone-700 mb-1">Autorizado / Recibido por</label>
+          <input id="justificanteAutorizadoPor" type="text" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900 text-xs" value="Profra. Claudia Chavarría" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
+          <button type="button" id="cancelModalJustificanteBtn" class="px-4 py-2 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold cursor-pointer">Cancelar</button>
+          <button type="submit" id="submitJustificanteBtn" class="px-5 py-2 rounded-full bg-sky-700 hover:bg-sky-800 text-white font-bold shadow cursor-pointer flex items-center gap-1.5">
+            <span>Guardar Justificante</span>
+            <span>✓</span>
+          </button>
         </div>
       </form>
     </div>

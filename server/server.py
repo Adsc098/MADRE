@@ -10,6 +10,7 @@ import mimetypes
 import urllib.parse
 from http.server import HTTPServer, BaseHTTPRequestHandler
 import pymysql
+import datetime
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -146,6 +147,81 @@ class SicepHandler(BaseHTTPRequestHandler):
                     docentes = cur.fetchall()
                 conn.close()
                 self._send_json(200, {"success": True, "docentes": docentes})
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/asistencias':
+            try:
+                fecha_str = query_params.get('fecha', [datetime.date.today().strftime('%Y-%m-%d')])[0]
+                id_grupo_str = query_params.get('id_grupo', [None])[0]
+
+                conn = get_db_connection()
+                try:
+                    with conn.cursor() as cur:
+                        if not id_grupo_str:
+                            cur.execute("SELECT id_grupo FROM grupos ORDER BY id_grupo ASC LIMIT 1")
+                            first_grp = cur.fetchone()
+                            id_grupo = first_grp['id_grupo'] if first_grp else 1
+                        else:
+                            id_grupo = int(id_grupo_str)
+
+                        # Traer todos los alumnos del grupo y su asistencia del día especificado
+                        cur.execute("""
+                            SELECT a.id_alumno, a.numero_lista, a.nombre_completo, a.genero,
+                                   asi.id_asistencia, asi.fecha, COALESCE(asi.estado, 'PRESENTE') AS estado,
+                                   asi.motivo_justificante, asi.registrado_por, asi.actualizado_en
+                            FROM alumnos a
+                            LEFT JOIN asistencias asi ON a.id_alumno = asi.id_alumno AND asi.fecha = %s
+                            WHERE a.id_grupo = %s
+                            ORDER BY a.numero_lista ASC
+                        """, (fecha_str, id_grupo))
+                        asistencias = cur.fetchall()
+
+                        # Estadísticas acumuladas del grupo
+                        cur.execute("""
+                            SELECT asi.id_alumno,
+                                   COUNT(CASE WHEN asi.estado = 'PRESENTE' THEN 1 END) as total_presentes,
+                                   COUNT(CASE WHEN asi.estado = 'FALTA' THEN 1 END) as total_faltas,
+                                   COUNT(CASE WHEN asi.estado = 'RETARDO' THEN 1 END) as total_retardos,
+                                   COUNT(CASE WHEN asi.estado = 'JUSTIFICADO' THEN 1 END) as total_justificados,
+                                   COUNT(*) as total_dias
+                            FROM asistencias asi
+                            JOIN alumnos a ON a.id_alumno = asi.id_alumno
+                            WHERE a.id_grupo = %s
+                            GROUP BY asi.id_alumno
+                        """, (id_grupo,))
+                        stats_map = {row['id_alumno']: row for row in cur.fetchall()}
+
+                        for item in asistencias:
+                            item['acumulado'] = stats_map.get(item['id_alumno'], {
+                                'total_presentes': 0, 'total_faltas': 0,
+                                'total_retardos': 0, 'total_justificados': 0, 'total_dias': 0
+                            })
+
+                        # Resumen global de la fecha
+                        presentes = sum(1 for a in asistencias if a['estado'] == 'PRESENTE')
+                        faltas = sum(1 for a in asistencias if a['estado'] == 'FALTA')
+                        retardos = sum(1 for a in asistencias if a['estado'] == 'RETARDO')
+                        justificados = sum(1 for a in asistencias if a['estado'] == 'JUSTIFICADO')
+                        total = len(asistencias)
+                        porcentaje = round((presentes / total * 100), 1) if total > 0 else 100.0
+
+                    self._send_json(200, {
+                        "success": True,
+                        "fecha": fecha_str,
+                        "id_grupo": id_grupo,
+                        "resumen": {
+                            "total": total,
+                            "presentes": presentes,
+                            "faltas": faltas,
+                            "retardos": retardos,
+                            "justificados": justificados,
+                            "porcentaje": porcentaje
+                        },
+                        "asistencias": asistencias
+                    })
+                finally:
+                    conn.close()
             except Exception as e:
                 self._send_json(500, {"error": str(e)})
 
@@ -498,6 +574,82 @@ class SicepHandler(BaseHTTPRequestHandler):
                         cur.execute("DELETE FROM incidencias_alumno WHERE id_incidencia = %s", (iid,))
                     conn.commit()
                     self._send_json(200, {"success": True})
+                finally:
+                    conn.close()
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/asistencias/guardar':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_len)
+                data = json.loads(body.decode('utf-8'))
+                fecha = data.get('fecha')
+                registrado_por = data.get('registrado_por', 'Docente')
+                items = data.get('asistencias', [])
+
+                if not fecha:
+                    self._send_json(400, {"error": "La fecha es obligatoria"})
+                    return
+
+                conn = get_db_connection()
+                try:
+                    with conn.cursor() as cur:
+                        for it in items:
+                            aid = it.get('id_alumno')
+                            estado = it.get('estado', 'PRESENTE')
+                            motivo = it.get('motivo_justificante', None)
+                            if not aid:
+                                continue
+                            cur.execute("""
+                                INSERT INTO asistencias (id_alumno, fecha, estado, motivo_justificante, registrado_por)
+                                VALUES (%s, %s, %s, %s, %s)
+                                ON DUPLICATE KEY UPDATE
+                                    estado = VALUES(estado),
+                                    motivo_justificante = VALUES(motivo_justificante),
+                                    registrado_por = VALUES(registrado_por)
+                            """, (aid, fecha, estado, motivo, registrado_por))
+                    conn.commit()
+                    self._send_json(200, {"success": True, "mensaje": "Asistencias guardadas exitosamente"})
+                finally:
+                    conn.close()
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/asistencias/justificante':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_len)
+                data = json.loads(body.decode('utf-8'))
+                aid = data.get('id_alumno')
+                fecha = data.get('fecha')
+                motivo = data.get('motivo_justificante', '').strip()
+                registrado_por = data.get('registrado_por', 'Docente')
+
+                if not aid or not fecha or not motivo:
+                    self._send_json(400, {"error": "Se requiere alumno, fecha y motivo del justificante"})
+                    return
+
+                conn = get_db_connection()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("""
+                            INSERT INTO asistencias (id_alumno, fecha, estado, motivo_justificante, registrado_por)
+                            VALUES (%s, %s, 'JUSTIFICADO', %s, %s)
+                            ON DUPLICATE KEY UPDATE
+                                estado = 'JUSTIFICADO',
+                                motivo_justificante = VALUES(motivo_justificante),
+                                registrado_por = VALUES(registrado_por)
+                        """, (aid, fecha, motivo, registrado_por))
+                    conn.commit()
+                    self._send_json(200, {
+                        "success": True,
+                        "mensaje": "Justificante registrado con éxito",
+                        "id_alumno": aid,
+                        "fecha": fecha,
+                        "estado": "JUSTIFICADO",
+                        "motivo_justificante": motivo
+                    })
                 finally:
                     conn.close()
             except Exception as e:
