@@ -82,14 +82,22 @@
           <span id="saveStatusText">Guardado automático</span>
         </div>
 
+        <!-- Admin Group Selector Pill (Visible only for Administrator/Director) -->
+        <div id="adminGroupSelectorWrap" class="hidden items-center bg-amber-950/50 border border-amber-400/40 rounded-full px-2.5 py-1 text-xs">
+          <span class="text-amber-300 font-bold mr-1.5 hidden xl:inline">Auditar Grupo:</span>
+          <select id="adminGroupSelect" aria-label="Seleccionar grupo a auditar" class="bg-transparent text-amber-200 font-bold focus:outline-none cursor-pointer pr-1">
+            <option value="" class="text-stone-900 font-semibold">Cargando grupos...</option>
+          </select>
+        </div>
+
         <!-- Period Selector Pill -->
         <div class="flex items-center bg-stone-950/40 border border-white/20 rounded-full px-2.5 py-1 text-xs">
           <span class="text-stone-300 mr-1.5 hidden xl:inline">Periodo:</span>
           <select id="globalPeriodSelect" aria-label="Seleccionar periodo de evaluación" class="bg-transparent text-white font-semibold focus:outline-none cursor-pointer pr-1">
-            <option value="DIAGNOSTICO" class="text-stone-900">Diagnóstico</option>
-            <option value="TRIMESTRE_1" class="text-stone-900">Trimestre 1</option>
-            <option value="TRIMESTRE_2" class="text-stone-900">Trimestre 2</option>
-            <option value="TRIMESTRE_3" class="text-stone-900">Trimestre 3</option>
+            <option value="DIAGNOSTICO" class="text-stone-900" id="optPeriodDiag">Diagnóstico</option>
+            <option value="TRIMESTRE_1" class="text-stone-900" id="optPeriodT1">Trimestre 1</option>
+            <option value="TRIMESTRE_2" class="text-stone-900" id="optPeriodT2">Trimestre 2</option>
+            <option value="TRIMESTRE_3" class="text-stone-900" id="optPeriodT3">Trimestre 3</option>
           </select>
         </div>
 
@@ -243,6 +251,7 @@
 
           <!-- 6. Configuración -->
           <button
+            id="navBtnConfiguracion"
             type="button"
             data-nav="configuracion"
             class="nav-item-btn group relative w-11 h-11 rounded-full flex items-center justify-center text-white/90 hover:bg-white/25 transition"
@@ -535,7 +544,7 @@
               </div>
               <div class="flex items-center gap-2">
                 <select id="dashFilterStatus" aria-label="Filtrar resumen por estatus" class="bg-white/90 border border-stone-300 rounded-full px-3 py-1.5 text-xs font-medium text-stone-800 focus:outline-none">
-                  <option value="ALL">Todos los alumnos (35)</option>
+                  <option value="ALL" id="dashFilterOptAll">Todos los alumnos (35)</option>
                   <option value="WEIGHTED_CAPTURED">Con Control Ponderado capturado</option>
                   <option value="AT_RISK">En riesgo (&lt; 6.0)</option>
                   <option value="EXCELLENCE">Alto desempeño (≥ 8.5)</option>
@@ -673,8 +682,29 @@
 
               <!-- Quick Tools for Captura -->
               <div class="flex flex-wrap items-center gap-2">
+                <!-- Selector Modo Decimal / Entero -->
+                <div class="flex items-center bg-stone-100 border border-stone-300 rounded-full p-0.5 text-xs font-semibold text-stone-800 shadow-inner">
+                  <span class="text-stone-500 pl-2.5 pr-1.5 text-[11px] font-normal hidden sm:inline">Captura:</span>
+                  <button
+                    id="btnGradeModeDecimal"
+                    type="button"
+                    title="Capturar calificaciones con decimales (ej. 8.5, 9.2)"
+                    class="px-2.5 py-1 rounded-full bg-emerald-800 text-white font-bold transition text-[11px] shadow-sm cursor-pointer"
+                  >
+                    Decimal (8.5)
+                  </button>
+                  <button
+                    id="btnGradeModeEntero"
+                    type="button"
+                    title="Capturar calificaciones con números enteros (ej. 8, 9, 10)"
+                    class="px-2.5 py-1 rounded-full text-stone-600 hover:text-stone-900 transition text-[11px] cursor-pointer"
+                  >
+                    Entero (8)
+                  </button>
+                </div>
+
                 <select id="capturaFilterSelect" aria-label="Filtrar alumnos en captura" class="bg-white border border-stone-300 rounded-full px-3 py-2 text-xs font-semibold text-stone-800">
-                  <option value="ALL">Mostrar todos (35)</option>
+                  <option value="ALL" id="capFilterOptAll">Mostrar todos (35)</option>
                   <option value="PENDING">Solo registros con pendientes</option>
                   <option value="COMPLETE">Solo registros completos</option>
                   <option value="REPROBADO">Promedio menor a 6.0</option>
@@ -777,8 +807,29 @@
               </div>
 
               <div class="flex flex-wrap items-center gap-2">
+                <!-- Selector Modo Decimal / Entero Ponderado -->
+                <div class="flex items-center bg-stone-100 border border-stone-300 rounded-full p-0.5 text-xs font-semibold text-stone-800 shadow-inner">
+                  <span class="text-stone-500 pl-2.5 pr-1.5 text-[11px] font-normal hidden sm:inline">Captura:</span>
+                  <button
+                    id="btnEvalModeDecimal"
+                    type="button"
+                    title="Capturar ponderaciones con decimales"
+                    class="px-2.5 py-1 rounded-full bg-amber-800 text-white font-bold transition text-[11px] shadow-sm cursor-pointer"
+                  >
+                    Decimal
+                  </button>
+                  <button
+                    id="btnEvalModeEntero"
+                    type="button"
+                    title="Capturar ponderaciones con enteros"
+                    class="px-2.5 py-1 rounded-full text-stone-600 hover:text-stone-900 transition text-[11px] cursor-pointer"
+                  >
+                    Entero
+                  </button>
+                </div>
+
                 <select id="evalWeightedFilter" aria-label="Filtrar alumnos en evaluación ponderada" class="bg-white border border-stone-300 rounded-full px-3 py-2 text-xs font-semibold text-stone-800">
-                  <option value="ALL">Todos los alumnos (35)</option>
+                  <option value="ALL" id="evalFilterOptAll">Todos los alumnos (35)</option>
                   <option value="CAPTURED">Con datos capturados</option>
                   <option value="PENDING">Pendientes de captura</option>
                   <option value="APROBADO">Aprobados (≥ 6.0)</option>
@@ -788,7 +839,7 @@
                 <button
                   id="btnOpenConversionFromEval"
                   type="button"
-                  class="px-3.5 py-2 rounded-full bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 text-xs font-semibold transition"
+                  class="px-3.5 py-2 rounded-full bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 text-xs font-semibold transition cursor-pointer"
                 >
                   📊 Ver Tablas de Conversión (Hoja 3)
                 </button>
@@ -796,9 +847,9 @@
                 <button
                   id="btnFillRemainingWeightedDemo"
                   type="button"
-                  class="px-3.5 py-2 rounded-full bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold transition"
+                  class="px-3.5 py-2 rounded-full bg-stone-800 hover:bg-stone-900 text-white text-xs font-semibold transition cursor-pointer"
                 >
-                  ⚡ Simular Grupo Completo (35)
+                  <span id="lblSimulateGroupCount">⚡ Simular Grupo Completo (35)</span>
                 </button>
 
                 <button
@@ -1050,6 +1101,59 @@
         <!-- SECTION 6: CONFIGURACIÓN, SEGURIDAD Y RESPALDO DE INFORMACIÓN       -->
         <!-- =================================================================== -->
         <section id="view-configuracion" class="hidden animate-view space-y-5">
+
+          <!-- Admin Docentes Management Section (Exclusive for Director / Administrator) -->
+          <div id="adminDocentesSection" class="glass-card rounded-3xl p-6 border-2 border-amber-400/80 shadow-xl bg-gradient-to-br from-amber-50/60 via-white/90 to-stone-50/80">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-stone-200">
+              <div>
+                <div class="flex items-center gap-2">
+                  <span class="px-3 py-1 rounded-full bg-stone-900 text-amber-300 font-extrabold text-[11px] uppercase tracking-wider flex items-center gap-1.5 shadow">
+                    🛡️ Dirección Escolar
+                  </span>
+                  <span class="text-xs text-stone-600 font-medium">Panel de Control del Director General</span>
+                </div>
+                <h2 class="text-lg font-black text-stone-900 mt-1">Plantilla de Docentes y Asignación de Grupos</h2>
+                <p class="text-xs text-stone-600">
+                  Como Director General puedes dar de alta nuevos docentes, asignarles su grado y sección, y auditar las calificaciones de cada grupo escolar.
+                </p>
+              </div>
+
+              <div>
+                <button
+                  id="btnOpenNuevoDocenteModal"
+                  type="button"
+                  class="px-4 py-2.5 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-lg hover:shadow-xl transition flex items-center gap-2 cursor-pointer"
+                >
+                  <span class="text-base leading-none font-black">+</span>
+                  <span>Registrar Nuevo Docente</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Table of Docentes -->
+            <div class="mt-4 overflow-x-auto rounded-2xl border border-stone-200 bg-white shadow-sm">
+              <table class="w-full text-xs text-left text-stone-800">
+                <thead class="bg-stone-100/90 text-stone-700 uppercase font-black text-[11px] border-b border-stone-200">
+                  <tr>
+                    <th class="py-3 px-3.5">Nombre del Docente</th>
+                    <th class="py-3 px-3">Usuario</th>
+                    <th class="py-3 px-3">Contraseña/PIN</th>
+                    <th class="py-3 px-3 text-center">Rol</th>
+                    <th class="py-3 px-3.5 text-center">Grado y Grupo</th>
+                    <th class="py-3 px-3 text-center">Ciclo</th>
+                    <th class="py-3 px-3 text-center">Alumnos</th>
+                    <th class="py-3 px-3.5 text-center">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="docentesTableBody" class="divide-y divide-stone-100">
+                  <tr>
+                    <td colspan="8" class="py-6 text-center text-stone-400 font-medium">Cargando plantilla de docentes...</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
           <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
             <!-- Institutional & Teacher Data Form -->
@@ -1249,7 +1353,7 @@
         <button type="button" data-nav="reportes" class="dock-item-btn px-4 py-2 rounded-full text-xs text-white/95 hover:bg-white/20 transition whitespace-nowrap">
           Reportes
         </button>
-        <button type="button" data-nav="configuracion" class="dock-item-btn px-4 py-2 rounded-full text-xs text-white/95 hover:bg-white/20 transition whitespace-nowrap">
+        <button id="dockBtnConfiguracion" type="button" data-nav="configuracion" class="dock-item-btn px-4 py-2 rounded-full text-xs text-white/95 hover:bg-white/20 transition whitespace-nowrap">
           Configuración
         </button>
         <button
@@ -1452,6 +1556,126 @@
     </div>
   </div>
 
+  <!-- Modal 5: Registrar Nuevo Docente (Director General) -->
+  <div id="modalNuevoDocente" class="hidden fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-xl flex items-center justify-center p-4">
+    <div class="glass-card bg-stone-100/95 rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-white text-left">
+      <div class="flex items-center justify-between pb-3 border-b border-stone-300">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-emerald-800 text-white text-[10px] font-bold uppercase">Dirección Escolar</span>
+          <h3 class="text-base font-extrabold text-stone-900 mt-1">Registrar Nuevo Docente</h3>
+        </div>
+        <button id="closeModalNuevoDocenteBtn" type="button" class="w-8 h-8 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-sm cursor-pointer">✕</button>
+      </div>
+
+      <form id="formNuevoDocente" class="mt-4 space-y-3.5 text-xs">
+        <div>
+          <label for="nuevoDocenteNombre" class="block font-bold text-stone-700 mb-1">Nombre Completo del Maestro(a)</label>
+          <input id="nuevoDocenteNombre" type="text" required placeholder="Ej. JUAN CARLOS PÉREZ LÓPEZ" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900 uppercase" />
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label for="nuevoDocenteUsuario" class="block font-bold text-stone-700 mb-1">Usuario de Acceso</label>
+            <input id="nuevoDocenteUsuario" type="text" required placeholder="Ej. jperez" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900" />
+          </div>
+          <div>
+            <label for="nuevoDocentePassword" class="block font-bold text-stone-700 mb-1">Contraseña / PIN</label>
+            <input id="nuevoDocentePassword" type="text" required value="123" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div>
+            <label for="nuevoDocenteGrado" class="block font-bold text-stone-700 mb-1">Grado</label>
+            <select id="nuevoDocenteGrado" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900">
+              <option value="1">1° de Primaria</option>
+              <option value="2">2° de Primaria</option>
+              <option value="3">3° de Primaria</option>
+              <option value="4">4° de Primaria</option>
+              <option value="5">5° de Primaria</option>
+              <option value="6" selected>6° de Primaria</option>
+            </select>
+          </div>
+          <div>
+            <label for="nuevoDocenteSeccion" class="block font-bold text-stone-700 mb-1">Grupo / Sección</label>
+            <select id="nuevoDocenteSeccion" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900">
+              <option value="A">Grupo A</option>
+              <option value="B">Grupo B</option>
+              <option value="C">Grupo C</option>
+              <option value="D">Grupo D</option>
+            </select>
+          </div>
+          <div>
+            <label for="nuevoDocenteCiclo" class="block font-bold text-stone-700 mb-1">Ciclo Escolar</label>
+            <input id="nuevoDocenteCiclo" type="text" value="2026 - 2027" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900" />
+          </div>
+        </div>
+
+        <p id="nuevoDocenteError" class="hidden text-rose-600 font-semibold bg-rose-50 border border-rose-200 rounded-xl p-2 text-center"></p>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
+          <button type="button" id="cancelNuevoDocenteBtn" class="px-4 py-2 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold cursor-pointer">Cancelar</button>
+          <button type="submit" id="submitNuevoDocenteBtn" class="px-5 py-2 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold shadow cursor-pointer">Guardar Docente</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal 6: Asignar o Reasignar Grupo a Docente -->
+  <div id="modalAsignarGrupo" class="hidden fixed inset-0 z-50 bg-stone-950/80 backdrop-blur-xl flex items-center justify-center p-4">
+    <div class="glass-card bg-stone-100/95 rounded-3xl max-w-md w-full p-6 shadow-2xl border border-white text-left">
+      <div class="flex items-center justify-between pb-3 border-b border-stone-300">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-full bg-amber-800 text-white text-[10px] font-bold uppercase">Asignación de Grupos</span>
+          <h3 class="text-base font-extrabold text-stone-900 mt-1" id="asignarGrupoTitle">Asignar Grupo al Docente</h3>
+        </div>
+        <button id="closeModalAsignarGrupoBtn" type="button" class="w-8 h-8 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold text-sm cursor-pointer">✕</button>
+      </div>
+
+      <form id="formAsignarGrupo" class="mt-4 space-y-3.5 text-xs">
+        <input type="hidden" id="asignarDocenteId" value="" />
+        
+        <div>
+          <label class="block font-bold text-stone-700 mb-1">Docente Seleccionado</label>
+          <div id="asignarDocenteNombre" class="p-2.5 bg-stone-200/80 rounded-xl font-bold text-stone-900">Profra. Claudia Chavarría</div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="asignarGrado" class="block font-bold text-stone-700 mb-1">Grado</label>
+            <select id="asignarGrado" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900">
+              <option value="1">1° de Primaria</option>
+              <option value="2">2° de Primaria</option>
+              <option value="3">3° de Primaria</option>
+              <option value="4">4° de Primaria</option>
+              <option value="5">5° de Primaria</option>
+              <option value="6">6° de Primaria</option>
+            </select>
+          </div>
+          <div>
+            <label for="asignarSeccion" class="block font-bold text-stone-700 mb-1">Sección</label>
+            <select id="asignarSeccion" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900">
+              <option value="A">Grupo A</option>
+              <option value="B">Grupo B</option>
+              <option value="C">Grupo C</option>
+              <option value="D">Grupo D</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label for="asignarCiclo" class="block font-bold text-stone-700 mb-1">Ciclo Escolar</label>
+          <input id="asignarCiclo" type="text" class="w-full bg-white border border-stone-300 rounded-xl px-3 py-2 font-semibold text-stone-900" value="2026 - 2027" />
+        </div>
+
+        <div class="flex justify-end gap-2 pt-3 border-t border-stone-200">
+          <button type="button" id="cancelAsignarGrupoBtn" class="px-4 py-2 rounded-full bg-stone-200 hover:bg-stone-300 text-stone-800 font-bold cursor-pointer">Cancelar</button>
+          <button type="submit" id="submitAsignarGrupoBtn" class="px-5 py-2 rounded-full bg-amber-700 hover:bg-amber-800 text-white font-bold shadow cursor-pointer">Guardar Asignación</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Modal: Pantalla de Inicio de Sesión / Login Docente -->
   <div id="authLockModal" class="fixed inset-0 z-50 bg-stone-950/90 backdrop-blur-2xl flex items-center justify-center p-4">
     <div class="glass-card bg-stone-100/95 rounded-3xl max-w-md w-full p-8 shadow-2xl border border-white/80 text-center relative overflow-hidden">
@@ -1467,15 +1691,20 @@
       <p class="text-xs text-stone-600 mt-1 font-medium">
         Sistema de Control Escolar y Calificaciones
       </p>
-      <div class="inline-block mt-2 px-3 py-1 rounded-full bg-stone-200 text-stone-700 text-[11px] font-semibold">
-        Escuela Primaria Federal Salvador Zubirán Anchondo
+      <div class="mt-2 flex flex-col items-center gap-1">
+        <span class="px-3 py-1 rounded-full bg-stone-200 text-stone-700 text-[11px] font-semibold">
+          Escuela Primaria Federal Salvador Zubirán Anchondo
+        </span>
+        <span class="text-[10px] text-stone-600 bg-amber-100/80 border border-amber-300/80 rounded-full px-3 py-0.5">
+          Director: usuario <code class="font-bold text-stone-900">ADMINISTRADOR</code> · clave <code class="font-bold text-stone-900">123</code>
+        </span>
       </div>
 
-      <form id="authLoginForm" class="mt-6 space-y-4 text-left text-xs">
+      <form id="authLoginForm" class="mt-5 space-y-4 text-left text-xs">
         <div>
           <label for="loginUsernameInput" class="block font-bold text-stone-700 mb-1.5 flex items-center justify-between">
-            <span>Usuario Docente</span>
-            <span class="text-[10px] text-stone-500 font-normal">Ej: cchavarria</span>
+            <span>Usuario del Sistema</span>
+            <span class="text-[10px] text-stone-500 font-normal">ADMINISTRADOR o cchavarria</span>
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-stone-400">
@@ -1487,7 +1716,7 @@
               id="loginUsernameInput" 
               type="text" 
               required 
-              placeholder="Ingresa tu usuario (cchavarria)"
+              placeholder="Usuario (ej. ADMINISTRADOR)"
               autocomplete="username"
               class="w-full bg-white border border-stone-300 rounded-xl pl-10 pr-3.5 py-2.5 font-semibold text-stone-900 focus:outline-none focus:ring-2 focus:ring-stone-900/40 transition" 
             />
@@ -1497,7 +1726,7 @@
         <div>
           <label for="loginPasswordInput" class="block font-bold text-stone-700 mb-1.5 flex items-center justify-between">
             <span>Contraseña / PIN</span>
-            <span class="text-[10px] text-stone-500 font-normal">Por defecto: 2026</span>
+            <span class="text-[10px] text-stone-500 font-normal">Clave de acceso</span>
           </label>
           <div class="relative">
             <span class="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-stone-400">

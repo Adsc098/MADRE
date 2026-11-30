@@ -106,8 +106,11 @@ class SicepHandler(BaseHTTPRequestHandler):
             self._send_json(500, {"error": f"Error leyendo archivo: {e}"})
 
     def do_GET(self):
-        raw_path = self.path.split('?')[0]
+        parsed_url = urllib.parse.urlparse(self.path)
+        raw_path = parsed_url.path
         parsed_path = raw_path.rstrip('/')
+        query_params = urllib.parse.parse_qs(parsed_url.query)
+
         if not parsed_path.startswith('/api'):
             self._serve_static(raw_path)
             return
@@ -128,20 +131,75 @@ class SicepHandler(BaseHTTPRequestHandler):
                     "status": "error",
                     "mensaje": f"Sin conexión a MySQL: {e}"
                 })
-        elif parsed_path == '/api/estado':
+        elif parsed_path == '/api/docentes':
             try:
                 conn = get_db_connection()
                 with conn.cursor() as cur:
-                    # 1. Escuela y grupo
+                    cur.execute("""
+                        SELECT d.id_docente, d.nombre_completo, d.usuario, d.password_pin, d.rol, d.activo,
+                               g.id_grupo, g.grado, g.seccion, g.ciclo_escolar,
+                               COALESCE((SELECT COUNT(*) FROM alumnos a WHERE a.id_grupo = g.id_grupo), 0) as total_alumnos
+                        FROM docentes d
+                        LEFT JOIN grupos g ON d.id_docente = g.id_docente
+                        ORDER BY d.rol DESC, d.id_docente ASC
+                    """)
+                    docentes = cur.fetchall()
+                conn.close()
+                self._send_json(200, {"success": True, "docentes": docentes})
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/estado':
+            try:
+                req_grupo = query_params.get('id_grupo', [None])[0]
+                req_docente = query_params.get('id_docente', [None])[0]
+
+                conn = get_db_connection()
+                with conn.cursor() as cur:
+                    # 1. Catálogo completo de docentes y grupos para el Director
+                    cur.execute("""
+                        SELECT d.id_docente, d.nombre_completo, d.usuario, d.rol, d.activo,
+                               g.id_grupo, g.grado, g.seccion, g.ciclo_escolar,
+                               COALESCE((SELECT COUNT(*) FROM alumnos a WHERE a.id_grupo = g.id_grupo), 0) as total_alumnos
+                        FROM docentes d
+                        LEFT JOIN grupos g ON d.id_docente = g.id_docente
+                        ORDER BY d.rol DESC, d.id_docente ASC
+                    """)
+                    all_docentes = cur.fetchall()
+
+                    cur.execute("SELECT * FROM grupos ORDER BY grado ASC, seccion ASC")
+                    all_grupos = cur.fetchall()
+
+                    # Determinar grupo activo
+                    target_grupo_id = None
+                    if req_grupo:
+                        try:
+                            target_grupo_id = int(req_grupo)
+                        except ValueError:
+                            pass
+                    elif req_docente:
+                        try:
+                            cur.execute("SELECT id_grupo FROM grupos WHERE id_docente = %s LIMIT 1", (int(req_docente),))
+                            row_g = cur.fetchone()
+                            if row_g:
+                                target_grupo_id = row_g['id_grupo']
+                        except ValueError:
+                            pass
+
+                    if not target_grupo_id:
+                        target_grupo_id = all_grupos[0]['id_grupo'] if all_grupos else 1
+
+                    # 2. Escuela y grupo seleccionado
                     cur.execute("SELECT * FROM escuelas LIMIT 1")
                     esc = cur.fetchone() or {}
 
                     cur.execute("""
                         SELECT g.*, d.nombre_completo as docente_nombre, d.usuario, d.password_pin 
                         FROM grupos g 
-                        JOIN docentes d ON g.id_docente = d.id_docente 
+                        LEFT JOIN docentes d ON g.id_docente = d.id_docente 
+                        WHERE g.id_grupo = %s
                         LIMIT 1
-                    """)
+                    """, (target_grupo_id,))
                     grp = cur.fetchone() or {}
 
                     school_config = {
@@ -154,14 +212,16 @@ class SicepHandler(BaseHTTPRequestHandler):
                         "address": esc.get('direccion_oficial', 'CIRCUITO DE LOS LLANOS S/N COL. EX HDA SANTA ROSA, APODACA N. L.'),
                         "teacher": grp.get('docente_nombre', 'CLAUDIA CHAVARRÍA RAMÍREZ'),
                         "cycle": grp.get('ciclo_escolar', '2026 - 2027'),
-                        "group": f"{grp.get('grado', '6')}° {grp.get('seccion', 'A')}" if grp.get('grado') else '6° A'
+                        "group": f"{grp.get('grado', '6')}° {grp.get('seccion', 'A')}" if grp.get('grado') else '6° A',
+                        "id_grupo": target_grupo_id,
+                        "id_docente": grp.get('id_docente', 1)
                     }
 
-                    # 2. Alumnos
-                    cur.execute("SELECT * FROM alumnos ORDER BY numero_lista ASC")
+                    # 3. Alumnos del grupo seleccionado
+                    cur.execute("SELECT * FROM alumnos WHERE id_grupo = %s ORDER BY numero_lista ASC", (target_grupo_id,))
                     alumnos = cur.fetchall()
 
-                    # 3. Calificaciones y Ponderaciones
+                    # 4. Calificaciones y Ponderaciones
                     periods = ['DIAGNOSTICO', 'TRIMESTRE_1', 'TRIMESTRE_2', 'TRIMESTRE_3']
                     students = []
 
@@ -228,7 +288,9 @@ class SicepHandler(BaseHTTPRequestHandler):
                         "username": grp.get('usuario', 'cchavarria'),
                         "password": grp.get('password_pin', '2026')
                     },
-                    "students": students
+                    "students": students,
+                    "allDocentes": all_docentes,
+                    "allGrupos": all_grupos
                 })
             except Exception as e:
                 self._send_json(500, {"error": str(e)})
@@ -248,20 +310,137 @@ class SicepHandler(BaseHTTPRequestHandler):
                 conn = get_db_connection()
                 try:
                     with conn.cursor() as cur:
-                        cur.execute("SELECT * FROM docentes WHERE usuario = %s AND activo = 1", (user,))
+                        cur.execute("SELECT * FROM docentes WHERE LOWER(usuario) = LOWER(%s) AND activo = 1", (user,))
                         docente = cur.fetchone()
+                        if not docente and user.lower() in ('admin', 'administrador', 'director'):
+                            cur.execute("SELECT * FROM docentes WHERE rol IN ('admin', 'director') AND activo = 1 LIMIT 1")
+                            docente = cur.fetchone()
+
                         if docente and str(docente.get('password_pin')) == pwd:
+                            cur.execute("SELECT * FROM grupos WHERE id_docente = %s LIMIT 1", (docente['id_docente'],))
+                            grp = cur.fetchone()
                             self._send_json(200, {
                                 "success": True,
                                 "docente": {
                                     "id": docente['id_docente'],
                                     "nombre": docente['nombre_completo'],
                                     "usuario": docente['usuario'],
-                                    "rol": docente['rol']
+                                    "rol": docente['rol'],
+                                    "group": f"{grp['grado']}° {grp['seccion']}" if grp else None,
+                                    "id_grupo": grp['id_grupo'] if grp else None
                                 }
                             })
                         else:
                             self._send_json(401, {"success": False, "error": "Usuario o contraseña incorrectos"})
+                finally:
+                    conn.close()
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/docentes/crear':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_len)
+                data = json.loads(body.decode('utf-8'))
+                nombre = data.get('nombre_completo', '').strip()
+                usuario = data.get('usuario', '').strip()
+                password = data.get('password_pin', '123').strip()
+                rol = data.get('rol', 'docente').strip()
+                grado = str(data.get('grado', '1')).strip()
+                seccion = str(data.get('seccion', 'A')).strip().upper()
+                ciclo = data.get('ciclo_escolar', '2026 - 2027').strip()
+
+                if not nombre or not usuario:
+                    self._send_json(400, {"error": "El nombre completo y el usuario son obligatorios"})
+                    return
+
+                conn = get_db_connection()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT id_docente FROM docentes WHERE LOWER(usuario) = LOWER(%s)", (usuario,))
+                        if cur.fetchone():
+                            self._send_json(400, {"error": f"El usuario '{usuario}' ya está en uso. Elige otro."})
+                            return
+
+                        cur.execute("""
+                            INSERT INTO docentes (nombre_completo, usuario, password_pin, rol, activo)
+                            VALUES (%s, %s, %s, %s, 1)
+                        """, (nombre, usuario, password, rol))
+                        new_id = cur.lastrowid
+
+                        if rol == 'docente' and grado and seccion:
+                            cur.execute("""
+                                INSERT INTO grupos (id_escuela, id_docente, grado, seccion, ciclo_escolar)
+                                VALUES (1, %s, %s, %s, %s)
+                            """, (new_id, grado, seccion, ciclo))
+
+                    conn.commit()
+                    self._send_json(200, {
+                        "success": True,
+                        "mensaje": "Docente registrado exitosamente",
+                        "id_docente": new_id
+                    })
+                finally:
+                    conn.close()
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/docentes/asignar-grupo':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_len)
+                data = json.loads(body.decode('utf-8'))
+                id_docente = data.get('id_docente')
+                grado = str(data.get('grado', '1')).strip()
+                seccion = str(data.get('seccion', 'A')).strip().upper()
+                ciclo = data.get('ciclo_escolar', '').strip()
+
+                if not id_docente:
+                    self._send_json(400, {"error": "Falta el ID del docente"})
+                    return
+
+                conn = get_db_connection()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("SELECT id_grupo, ciclo_escolar FROM grupos WHERE id_docente = %s LIMIT 1", (id_docente,))
+                        grp = cur.fetchone()
+                        if not ciclo:
+                            ciclo = grp['ciclo_escolar'] if grp else '2026 - 2027'
+
+                        if grp:
+                            cur.execute("""
+                                UPDATE grupos SET grado = %s, seccion = %s, ciclo_escolar = %s
+                                WHERE id_grupo = %s
+                            """, (grado, seccion, ciclo, grp['id_grupo']))
+                        else:
+                            cur.execute("""
+                                INSERT INTO grupos (id_escuela, id_docente, grado, seccion, ciclo_escolar)
+                                VALUES (1, %s, %s, %s, %s)
+                            """, (id_docente, grado, seccion, ciclo))
+                    conn.commit()
+                    self._send_json(200, {"success": True, "mensaje": "Grado y grupo asignados exitosamente"})
+                finally:
+                    conn.close()
+            except Exception as e:
+                self._send_json(500, {"error": str(e)})
+
+        elif parsed_path == '/api/docentes/eliminar':
+            try:
+                content_len = int(self.headers.get('Content-Length', 0))
+                body = self.rfile.read(content_len)
+                data = json.loads(body.decode('utf-8'))
+                id_docente = data.get('id_docente')
+
+                if not id_docente or int(id_docente) in (1, 2):
+                    self._send_json(400, {"error": "No se pueden eliminar las cuentas principales"})
+                    return
+
+                conn = get_db_connection()
+                try:
+                    with conn.cursor() as cur:
+                        cur.execute("UPDATE docentes SET activo = 0 WHERE id_docente = %s", (id_docente,))
+                    conn.commit()
+                    self._send_json(200, {"success": True, "mensaje": "Docente desactivado"})
                 finally:
                     conn.close()
             except Exception as e:
@@ -333,7 +512,14 @@ class SicepHandler(BaseHTTPRequestHandler):
                 conn = get_db_connection()
                 try:
                     with conn.cursor() as cur:
-                        school = data.get('schoolConfig')
+                        school = data.get('schoolConfig', {})
+                        target_grupo_id = 1
+                        if school and school.get('id_grupo'):
+                            try:
+                                target_grupo_id = int(school.get('id_grupo'))
+                            except ValueError:
+                                target_grupo_id = 1
+
                         if school:
                             cur.execute("""
                                 UPDATE escuelas SET 
@@ -345,8 +531,9 @@ class SicepHandler(BaseHTTPRequestHandler):
                                 school.get('zone'), school.get('region'), school.get('phone'), school.get('address')
                             ))
 
-                            if school.get('teacher'):
-                                cur.execute("UPDATE docentes SET nombre_completo = %s WHERE id_docente = 1", (school.get('teacher'),))
+                            id_docente_target = school.get('id_docente')
+                            if school.get('teacher') and id_docente_target:
+                                cur.execute("UPDATE docentes SET nombre_completo = %s WHERE id_docente = %s", (school.get('teacher'), id_docente_target))
 
                             grp_str = school.get('group', '6° A')
                             grado, seccion = '6', 'A'
@@ -358,31 +545,32 @@ class SicepHandler(BaseHTTPRequestHandler):
 
                             cur.execute("""
                                 UPDATE grupos SET grado = %s, seccion = %s, ciclo_escolar = %s 
-                                WHERE id_grupo = 1
-                            """, (grado, seccion, school.get('cycle', '2026 - 2027')))
+                                WHERE id_grupo = %s
+                            """, (grado, seccion, school.get('cycle', '2026 - 2027'), target_grupo_id))
 
                         security = data.get('security')
                         if security and security.get('username'):
+                            docente_id = school.get('id_docente', 1)
                             cur.execute("""
                                 UPDATE docentes SET usuario = %s, password_pin = %s 
-                                WHERE id_docente = 1
-                            """, (security.get('username'), security.get('password', '2026')))
+                                WHERE id_docente = %s
+                            """, (security.get('username'), security.get('password', '2026'), docente_id))
 
                         students = data.get('students', [])
                         if students:
                             current_nos = [s['no'] for s in students]
                             format_strings = ','.join(['%s'] * len(current_nos))
-                            cur.execute(f"DELETE FROM alumnos WHERE id_grupo = 1 AND numero_lista NOT IN ({format_strings})", tuple(current_nos))
+                            cur.execute(f"DELETE FROM alumnos WHERE id_grupo = %s AND numero_lista NOT IN ({format_strings})", (target_grupo_id, *current_nos))
                         for s in students:
-                            cur.execute("SELECT id_alumno FROM alumnos WHERE id_grupo = 1 AND numero_lista = %s", (s['no'],))
+                            cur.execute("SELECT id_alumno FROM alumnos WHERE id_grupo = %s AND numero_lista = %s", (target_grupo_id, s['no']))
                             row = cur.fetchone()
                             if row:
                                 aid = row['id_alumno']
                                 cur.execute("UPDATE alumnos SET nombre_completo = %s, genero = %s, notas_observaciones = %s WHERE id_alumno = %s",
                                             (s['name'], s['gender'], s.get('notes', ''), aid))
                             else:
-                                cur.execute("INSERT INTO alumnos (id_grupo, numero_lista, nombre_completo, genero, notas_observaciones) VALUES (1, %s, %s, %s, %s)",
-                                            (s['no'], s['name'], s['gender'], s.get('notes', '')))
+                                cur.execute("INSERT INTO alumnos (id_grupo, numero_lista, nombre_completo, genero, notas_observaciones) VALUES (%s, %s, %s, %s, %s)",
+                                            (target_grupo_id, s['no'], s['name'], s['gender'], s.get('notes', '')))
                                 aid = cur.lastrowid
 
                             grades = s.get('grades', {})
@@ -440,7 +628,7 @@ class SicepHandler(BaseHTTPRequestHandler):
         self.send_header('Pragma', 'no-cache')
         self.send_header('Expires', '0')
         self.end_headers()
-        self.wfile.write(json.dumps(data, ensure_ascii=False).encode('utf-8'))
+        self.wfile.write(json.dumps(data, ensure_ascii=False, default=str).encode('utf-8'))
 
     def log_message(self, format, *args):
         # Silenciar logs para que no saturen la consola

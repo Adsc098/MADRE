@@ -124,11 +124,13 @@
         username: 'cchavarria',
         password: '2026'
       },
+      gradeInputMode: localStorage.getItem('SICEP_GRADE_INPUT_MODE') || 'decimal',
       students
     };
   }
 
   let state = loadState();
+  state.gradeInputMode = localStorage.getItem('SICEP_GRADE_INPUT_MODE') || 'decimal';
   let activeStudentModalId = null;
   let pendingDeleteStudentId = null;
   let charts = {
@@ -139,30 +141,185 @@
   };
 
   const SESSION_AUTH_KEY = 'SICEP_LOGGED_IN_USER';
+  const SESSION_USER_DATA_KEY = 'SICEP_USER_DATA';
+
+  function getCurrentUser() {
+    try {
+      const raw = sessionStorage.getItem(SESSION_USER_DATA_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (e) {}
+    const sessionUser = sessionStorage.getItem(SESSION_AUTH_KEY);
+    if (sessionUser) {
+      if (sessionUser.toUpperCase() === 'ADMINISTRADOR' || sessionUser.toLowerCase() === 'admin') {
+        return { usuario: sessionUser, nombre: 'DIRECTOR GENERAL', rol: 'admin' };
+      }
+      return { usuario: sessionUser, nombre: (state.schoolConfig && state.schoolConfig.teacher) || 'Docente', rol: 'docente' };
+    }
+    return null;
+  }
 
   function checkSessionAuth() {
     const modal = document.getElementById('authLockModal');
     const teacherPill = document.getElementById('topTeacherNamePill');
     const teacherText = document.getElementById('topTeacherNameText');
+    const navConfig = document.getElementById('navBtnConfiguracion');
+    const dockConfig = document.getElementById('dockBtnConfiguracion');
+    const adminGroupWrap = document.getElementById('adminGroupSelectorWrap');
+    const adminDocentesSec = document.getElementById('adminDocentesSection');
 
-    if (teacherText && state.schoolConfig) {
-      teacherText.textContent = state.schoolConfig.teacher || 'Docente';
-    }
+    const currentUser = getCurrentUser();
 
-    const sessionUser = sessionStorage.getItem(SESSION_AUTH_KEY);
-    if (sessionUser) {
+    if (currentUser) {
       if (modal) modal.classList.add('hidden');
       if (teacherPill) teacherPill.classList.remove('hidden');
+
+      const isAdmin = (currentUser.rol === 'admin' || currentUser.rol === 'director');
+
+      if (isAdmin) {
+        // Modo Administrador / Director
+        if (teacherText) teacherText.innerHTML = '🛡️ <span class="text-amber-300 font-extrabold">Director General</span>';
+        if (teacherPill) {
+          teacherPill.className = 'hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900 border border-amber-400/60 text-xs font-semibold text-amber-200 shadow';
+        }
+        if (navConfig) navConfig.classList.remove('hidden');
+        if (dockConfig) dockConfig.classList.remove('hidden');
+        if (adminGroupWrap) adminGroupWrap.classList.remove('hidden');
+        if (adminDocentesSec) adminDocentesSec.classList.remove('hidden');
+
+        // Permitir modificar configuración institucional
+        const schoolInputs = document.querySelectorAll('#schoolConfigForm input');
+        schoolInputs.forEach(i => i.removeAttribute('readonly'));
+        const submitSchoolBtn = document.querySelector('#schoolConfigForm button[type="submit"]');
+        if (submitSchoolBtn) {
+          submitSchoolBtn.disabled = false;
+          submitSchoolBtn.className = 'px-5 py-2.5 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-bold text-xs shadow transition cursor-pointer';
+          submitSchoolBtn.textContent = 'Guardar Configuración Institucional y Ciclo';
+        }
+
+        renderAdminGroupSelector();
+        renderDocentesTable();
+      } else {
+        // Modo Docente Regular
+        const groupLabel = currentUser.group || (state.schoolConfig && state.schoolConfig.group) || '';
+        if (teacherText) teacherText.textContent = `👩‍🏫 ${currentUser.nombre || state.schoolConfig.teacher} (${groupLabel})`;
+        if (teacherPill) {
+          teacherPill.className = 'hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-stone-900/60 border border-white/20 text-xs font-semibold text-stone-200';
+        }
+        // Solo las cuentas de administrador pueden ver y acceder a configuración
+        if (navConfig) navConfig.classList.add('hidden');
+        if (dockConfig) dockConfig.classList.add('hidden');
+        if (adminGroupWrap) adminGroupWrap.classList.add('hidden');
+        if (adminDocentesSec) adminDocentesSec.classList.add('hidden');
+
+        // Si por alguna razón estaba en configuración, redirigir a inicio
+        if (state.currentView === 'configuracion') {
+          switchView('inicio');
+        }
+
+        // Bloquear inputs en el formulario de configuración para docentes
+        const schoolInputs = document.querySelectorAll('#schoolConfigForm input');
+        schoolInputs.forEach(i => i.setAttribute('readonly', 'readonly'));
+        const submitSchoolBtn = document.querySelector('#schoolConfigForm button[type="submit"]');
+        if (submitSchoolBtn) {
+          submitSchoolBtn.disabled = true;
+          submitSchoolBtn.className = 'px-5 py-2.5 rounded-full bg-stone-300 text-stone-500 font-bold text-xs shadow-none cursor-not-allowed';
+          submitSchoolBtn.textContent = '🔒 Solo el Director General puede modificar la configuración y el ciclo escolar';
+        }
+      }
     } else {
       if (modal) {
         modal.classList.remove('hidden');
         const userInput = document.getElementById('loginUsernameInput');
         if (userInput && !userInput.value) {
-          userInput.value = (state.security && state.security.username) ? state.security.username : 'cchavarria';
+          userInput.value = '';
         }
       }
       if (teacherPill) teacherPill.classList.add('hidden');
+      if (navConfig) navConfig.classList.add('hidden');
+      if (dockConfig) dockConfig.classList.add('hidden');
+      if (adminGroupWrap) adminGroupWrap.classList.add('hidden');
     }
+  }
+
+  async function renderAdminGroupSelector() {
+    const sel = document.getElementById('adminGroupSelect');
+    if (!sel) return;
+
+    if (typeof AppDB !== 'undefined' && AppDB.getMode() === 'mysql') {
+      const docentes = await AppDB.getDocentes();
+      if (docentes && docentes.length > 0) {
+        const groupsWithTeachers = docentes.filter(d => d.id_grupo);
+        sel.innerHTML = groupsWithTeachers.map(g => {
+          const isSelected = (state.schoolConfig && Number(state.schoolConfig.id_grupo) === Number(g.id_grupo)) ? 'selected' : '';
+          return `<option value="${g.id_grupo}" ${isSelected} class="text-stone-900 font-semibold">${g.grado}° ${g.seccion} · ${g.nombre_completo}</option>`;
+        }).join('');
+        return;
+      }
+    }
+
+    sel.innerHTML = `<option value="1" selected class="text-stone-900 font-semibold">${state.schoolConfig.group} · ${state.schoolConfig.teacher}</option>`;
+  }
+
+  async function renderDocentesTable() {
+    const tbody = document.getElementById('docentesTableBody');
+    if (!tbody) return;
+
+    if (typeof AppDB === 'undefined' || AppDB.getMode() !== 'mysql') {
+      tbody.innerHTML = `
+        <tr>
+          <td colspan="8" class="py-4 text-center text-amber-800 font-semibold bg-amber-50/60">
+            ⚠️ Modo Local: Para gestionar docentes y grupos conecta el servidor MySQL (INICIAR_SERVIDOR.bat).
+          </td>
+        </tr>
+      `;
+      return;
+    }
+
+    const docentes = await AppDB.getDocentes();
+    if (!docentes || docentes.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="py-4 text-center text-stone-500">No se encontraron docentes registrados.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = docentes.map(d => {
+      const isAdmin = (d.rol === 'admin' || d.rol === 'director');
+      const rolBadge = isAdmin
+        ? `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 font-bold text-[10px]">Director (Admin)</span>`
+        : `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-[10px]">Docente</span>`;
+
+      const grupoText = d.grado ? `${d.grado}° ${d.seccion}` : '<span class="text-stone-400 italic">Sin grupo asignado</span>';
+      const cicloText = d.ciclo_escolar || '-';
+      const alumnosText = d.total_alumnos !== undefined ? `${d.total_alumnos} alumnos` : '-';
+
+      const actionBtns = isAdmin
+        ? `<span class="text-stone-400 italic text-[11px]">Cuenta Principal</span>`
+        : `
+          <button
+            type="button"
+            data-asignar-docente="${d.id_docente}"
+            data-asignar-nombre="${d.nombre_completo}"
+            data-asignar-grado="${d.grado || '1'}"
+            data-asignar-seccion="${d.seccion || 'A'}"
+            data-asignar-ciclo="${d.ciclo_escolar || state.schoolConfig.cycle || '2026 - 2027'}"
+            class="px-2.5 py-1 rounded-full bg-stone-900 hover:bg-stone-800 text-white font-semibold text-[11px] shadow transition cursor-pointer"
+          >
+            Reasignar Grupo
+          </button>
+        `;
+
+      return `
+        <tr class="hover:bg-amber-50/40 transition">
+          <td class="py-2.5 px-3.5 font-bold text-stone-900">${d.nombre_completo}</td>
+          <td class="py-2.5 px-3 font-mono font-semibold text-stone-700">${d.usuario}</td>
+          <td class="py-2.5 px-3 font-mono text-stone-500">${d.password_pin || '••••'}</td>
+          <td class="py-2.5 px-3 text-center">${rolBadge}</td>
+          <td class="py-2.5 px-3.5 text-center font-bold text-stone-800">${grupoText}</td>
+          <td class="py-2.5 px-3 text-center text-stone-600">${cicloText}</td>
+          <td class="py-2.5 px-3 text-center font-semibold text-stone-700">${alumnosText}</td>
+          <td class="py-2.5 px-3.5 text-center">${actionBtns}</td>
+        </tr>
+      `;
+    }).join('');
   }
 
   function updateDbUI() {
@@ -454,13 +611,45 @@
 
   function renderHeaderAndConfig() {
     const cfg = state.schoolConfig;
-    document.getElementById('headerTeacherName').textContent = 'Bienvenida, Profra. ' + cfg.teacher;
+    const currentUser = getCurrentUser();
+    const isAdmin = currentUser && (currentUser.rol === 'admin' || currentUser.rol === 'director');
+
+    if (isAdmin) {
+      document.getElementById('headerTeacherName').textContent = 'Bienvenido, Director General / Administrador';
+      document.getElementById('headerAvatarInitials').textContent = 'DIR';
+    } else {
+      document.getElementById('headerTeacherName').textContent = 'Bienvenida, Profra. ' + cfg.teacher;
+      const initials = cfg.teacher.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'CC';
+      document.getElementById('headerAvatarInitials').textContent = initials;
+    }
+
     document.getElementById('headerCycleBadge').textContent = cfg.cycle;
     document.getElementById('schoolHeaderLine').textContent = cfg.schoolType + ' ' + cfg.schoolName;
     document.getElementById('cctHeaderLine').textContent = `C.C.T. ${cfg.cct} · ZONA ${cfg.zone} · REGIÓN ${cfg.region} · TEL: ${cfg.phone}`;
 
-    const initials = cfg.teacher.split(' ').filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase() || 'CC';
-    document.getElementById('headerAvatarInitials').textContent = initials;
+    // Actualizar nombres de periodos con el ciclo escolar (REQ 3)
+    const cycle = cfg.cycle || '2026 - 2027';
+    const optDiag = document.getElementById('optPeriodDiag');
+    const optT1 = document.getElementById('optPeriodT1');
+    const optT2 = document.getElementById('optPeriodT2');
+    const optT3 = document.getElementById('optPeriodT3');
+
+    if (optDiag) optDiag.textContent = `Diagnóstico (${cycle})`;
+    if (optT1) optT1.textContent = `Trimestre 1 (${cycle})`;
+    if (optT2) optT2.textContent = `Trimestre 2 (${cycle})`;
+    if (optT3) optT3.textContent = `Trimestre 3 (${cycle})`;
+
+    const pdfPeriodSelect = document.getElementById('pdfPeriodSelect');
+    if (pdfPeriodSelect) {
+      const pDiag = pdfPeriodSelect.querySelector('option[value="DIAGNOSTICO"]');
+      const pT1 = pdfPeriodSelect.querySelector('option[value="TRIMESTRE_1"]');
+      const pT2 = pdfPeriodSelect.querySelector('option[value="TRIMESTRE_2"]');
+      const pT3 = pdfPeriodSelect.querySelector('option[value="TRIMESTRE_3"]');
+      if (pDiag) pDiag.textContent = `Diagnóstico (${cycle})`;
+      if (pT1) pT1.textContent = `Primer Trimestre (${cycle})`;
+      if (pT2) pT2.textContent = `Segundo Trimestre (${cycle})`;
+      if (pT3) pT3.textContent = `Tercer Trimestre (${cycle})`;
+    }
 
     // Populate Config Form inputs
     document.getElementById('cfgSchoolType').value = cfg.schoolType;
@@ -581,6 +770,9 @@
 
     // Render Overview Table in Dashboard
     const filterEl = document.getElementById('dashFilterStatus');
+    if (filterEl && filterEl.options && filterEl.options[0]) {
+      filterEl.options[0].textContent = `Todos los alumnos (${stats.totalStudents})`;
+    }
     const filterMode = filterEl ? filterEl.value : 'ALL';
     const query = (state.searchQuery || '').trim().toLowerCase();
     const period = state.currentPeriod || 'DIAGNOSTICO';
@@ -846,14 +1038,50 @@
     }).join('');
   }
 
+  function setGradeInputMode(mode) {
+    if (mode !== 'decimal' && mode !== 'entero') mode = 'decimal';
+    state.gradeInputMode = mode;
+    localStorage.setItem('SICEP_GRADE_INPUT_MODE', mode);
+
+    renderCapturaTable();
+    renderWeightedTable();
+
+    const modeName = mode === 'entero' ? 'Números Enteros (8)' : 'Números Decimales (8.5)';
+    showToast(`✓ Formato de captura: ${modeName}`);
+  }
+
   // ===================================================================
   // SECTION 3 RENDERER: CAPTURA DE CALIFICACIONES (CAMPOS FORMATIVOS)
   // ===================================================================
   function renderCapturaTable() {
     const filterEl = document.getElementById('capturaFilterSelect');
+    if (filterEl && filterEl.options && filterEl.options[0]) {
+      filterEl.options[0].textContent = `Mostrar todos (${state.students.length})`;
+    }
     const filterMode = filterEl ? filterEl.value : 'ALL';
     const query = (state.searchQuery || '').trim().toLowerCase();
     const period = state.currentPeriod || 'DIAGNOSTICO';
+
+    const isEntero = (state.gradeInputMode === 'entero');
+    const stepVal = isEntero ? "1" : "0.1";
+
+    // Actualizar estilo visual de los botones de modo de captura
+    const btnDec = document.getElementById('btnGradeModeDecimal');
+    const btnEnt = document.getElementById('btnGradeModeEntero');
+    if (btnDec && btnEnt) {
+      if (isEntero) {
+        btnDec.className = 'px-2.5 py-1 rounded-full text-stone-600 hover:text-stone-900 transition text-[11px] cursor-pointer';
+        btnEnt.className = 'px-2.5 py-1 rounded-full bg-emerald-800 text-white font-bold transition text-[11px] shadow-sm cursor-pointer';
+      } else {
+        btnDec.className = 'px-2.5 py-1 rounded-full bg-emerald-800 text-white font-bold transition text-[11px] shadow-sm cursor-pointer';
+        btnEnt.className = 'px-2.5 py-1 rounded-full text-stone-600 hover:text-stone-900 transition text-[11px] cursor-pointer';
+      }
+    }
+
+    const formatVal = (v) => {
+      if (v === null || v === undefined) return '';
+      return isEntero ? Math.round(v) : v;
+    };
 
     const filtered = (state.students || []).filter(s => {
       if (query && !s.name.toLowerCase().includes(query) && String(s.no) !== query) return false;
@@ -883,36 +1111,36 @@
           </td>
           <td class="py-1.5 px-2 text-center">
             <input
-              type="number" step="0.1" min="0" max="10"
+              type="number" step="${stepVal}" min="0" max="10"
               data-cap-id="${s.id}" data-cap-field="lenguajes"
-              value="${g.lenguajes !== null && g.lenguajes !== undefined ? g.lenguajes : ''}"
+              value="${formatVal(g.lenguajes)}"
               placeholder="-"
               class="cream-input w-20 text-center rounded-lg py-1.5 px-2 text-xs"
             />
           </td>
           <td class="py-1.5 px-2 text-center">
             <input
-              type="number" step="0.1" min="0" max="10"
+              type="number" step="${stepVal}" min="0" max="10"
               data-cap-id="${s.id}" data-cap-field="saberes"
-              value="${g.saberes !== null && g.saberes !== undefined ? g.saberes : ''}"
+              value="${formatVal(g.saberes)}"
               placeholder="-"
               class="cream-input w-20 text-center rounded-lg py-1.5 px-2 text-xs"
             />
           </td>
           <td class="py-1.5 px-2 text-center">
             <input
-              type="number" step="0.1" min="0" max="10"
+              type="number" step="${stepVal}" min="0" max="10"
               data-cap-id="${s.id}" data-cap-field="etica"
-              value="${g.etica !== null && g.etica !== undefined ? g.etica : ''}"
+              value="${formatVal(g.etica)}"
               placeholder="-"
               class="cream-input w-20 text-center rounded-lg py-1.5 px-2 text-xs"
             />
           </td>
           <td class="py-1.5 px-2 text-center">
             <input
-              type="number" step="0.1" min="0" max="10"
+              type="number" step="${stepVal}" min="0" max="10"
               data-cap-id="${s.id}" data-cap-field="humano"
-              value="${g.humano !== null && g.humano !== undefined ? g.humano : ''}"
+              value="${formatVal(g.humano)}"
               placeholder="-"
               class="cream-input w-20 text-center rounded-lg py-1.5 px-2 text-xs"
             />
@@ -942,6 +1170,29 @@
   // ===================================================================
   function renderWeightedTable() {
     const filterEl = document.getElementById('evalWeightedFilter');
+    if (filterEl && filterEl.options && filterEl.options[0]) {
+      filterEl.options[0].textContent = `Todos los alumnos (${state.students.length})`;
+    }
+    const lblSim = document.getElementById('lblSimulateGroupCount');
+    if (lblSim) {
+      lblSim.textContent = `⚡ Simular Grupo Completo (${state.students.length})`;
+    }
+
+    const isEntero = (state.gradeInputMode === 'entero');
+    const stepVal = isEntero ? "1" : "0.5";
+
+    const btnEvalDec = document.getElementById('btnEvalModeDecimal');
+    const btnEvalEnt = document.getElementById('btnEvalModeEntero');
+    if (btnEvalDec && btnEvalEnt) {
+      if (isEntero) {
+        btnEvalDec.className = 'px-2.5 py-1 rounded-full text-stone-600 hover:text-stone-900 transition text-[11px] cursor-pointer';
+        btnEvalEnt.className = 'px-2.5 py-1 rounded-full bg-amber-800 text-white font-bold transition text-[11px] shadow-sm cursor-pointer';
+      } else {
+        btnEvalDec.className = 'px-2.5 py-1 rounded-full bg-amber-800 text-white font-bold transition text-[11px] shadow-sm cursor-pointer';
+        btnEvalEnt.className = 'px-2.5 py-1 rounded-full text-stone-600 hover:text-stone-900 transition text-[11px] cursor-pointer';
+      }
+    }
+
     const filterMode = filterEl ? filterEl.value : 'ALL';
     const query = (state.searchQuery || '').trim().toLowerCase();
     const period = state.currentPeriod || 'DIAGNOSTICO';
@@ -1950,6 +2201,15 @@
   function switchView(viewName) {
     const validViews = ['inicio', 'alumnos', 'captura', 'evaluaciones', 'reportes', 'configuracion'];
     if (!validViews.includes(viewName)) return;
+
+    if (viewName === 'configuracion') {
+      const uData = getCurrentUser();
+      if (!uData || (uData.rol !== 'admin' && uData.rol !== 'director')) {
+        showToast('⚠️ Acceso restringido: Solo el Director General (Administrador) puede acceder a Configuración');
+        return;
+      }
+    }
+
     state.currentView = viewName;
 
     validViews.forEach(v => {
@@ -2631,6 +2891,7 @@
     if (lockBtn) {
       lockBtn.addEventListener('click', () => {
         sessionStorage.removeItem(SESSION_AUTH_KEY);
+        sessionStorage.removeItem(SESSION_USER_DATA_KEY);
         const pwdInput = document.getElementById('loginPasswordInput');
         if (pwdInput) pwdInput.value = '';
         const errEl = document.getElementById('loginErrorMsg');
@@ -2655,24 +2916,39 @@
         }
 
         let authenticated = false;
-        let teacherName = (state.schoolConfig && state.schoolConfig.teacher) ? state.schoolConfig.teacher : 'Docente';
+        let docenteObj = null;
 
         // 1. Validar contra el servidor MySQL
         if (typeof AppDB !== 'undefined' && AppDB.getMode() === 'mysql') {
           const res = await AppDB.login(u, p);
           if (res && res.success) {
             authenticated = true;
-            if (res.docente && res.docente.nombre) {
-              teacherName = res.docente.nombre;
-            }
+            docenteObj = res.docente;
           } else if (res && res.success === false) {
             authenticated = false;
           }
         }
 
-        // 2. Validación de respaldo local
-        if (!authenticated && state.security && u === state.security.username && p === state.security.password) {
-          authenticated = true;
+        // 2. Validación de respaldo local (Director local o Docente local)
+        if (!authenticated) {
+          if ((u.toUpperCase() === 'ADMINISTRADOR' || u.toLowerCase() === 'admin') && p === '123') {
+            authenticated = true;
+            docenteObj = {
+              id: 2,
+              nombre: 'DIRECTOR GENERAL',
+              usuario: 'ADMINISTRADOR',
+              rol: 'admin'
+            };
+          } else if (state.security && u === state.security.username && p === state.security.password) {
+            authenticated = true;
+            docenteObj = {
+              id: 1,
+              nombre: (state.schoolConfig && state.schoolConfig.teacher) || 'Docente',
+              usuario: u,
+              rol: 'docente',
+              group: (state.schoolConfig && state.schoolConfig.group) || '6° A'
+            };
+          }
         }
 
         if (submitBtn) {
@@ -2680,15 +2956,19 @@
           submitBtn.innerHTML = '<span>Acceder al Sistema</span><span>→</span>';
         }
 
-        if (authenticated) {
+        if (authenticated && docenteObj) {
           sessionStorage.setItem(SESSION_AUTH_KEY, u);
+          sessionStorage.setItem(SESSION_USER_DATA_KEY, JSON.stringify(docenteObj));
           document.getElementById('authLockModal').classList.add('hidden');
           if (errEl) errEl.classList.add('hidden');
-          const teacherPill = document.getElementById('topTeacherNamePill');
-          if (teacherPill) teacherPill.classList.remove('hidden');
-          const teacherText = document.getElementById('topTeacherNameText');
-          if (teacherText) teacherText.textContent = teacherName;
-          showToast('✓ Sesión iniciada · Bienvenida Profra. ' + teacherName);
+
+          checkSessionAuth();
+          renderAllActiveViews();
+
+          const welcome = (docenteObj.rol === 'admin' || docenteObj.rol === 'director')
+            ? '✓ Sesión iniciada · Bienvenido Director General'
+            : `✓ Sesión iniciada · Bienvenida Profra. ${docenteObj.nombre}`;
+          showToast(welcome);
         } else {
           if (errEl) {
             errEl.textContent = 'Usuario o contraseña incorrectos. Verifica tus credenciales.';
@@ -2697,6 +2977,118 @@
         }
       });
     }
+
+    // Modo de captura Entero / Decimal
+    document.getElementById('btnGradeModeDecimal')?.addEventListener('click', () => setGradeInputMode('decimal'));
+    document.getElementById('btnGradeModeEntero')?.addEventListener('click', () => setGradeInputMode('entero'));
+    document.getElementById('btnEvalModeDecimal')?.addEventListener('click', () => setGradeInputMode('decimal'));
+    document.getElementById('btnEvalModeEntero')?.addEventListener('click', () => setGradeInputMode('entero'));
+
+    // Selector de Grupo para el Director
+    document.getElementById('adminGroupSelect')?.addEventListener('change', async (e) => {
+      const selectedGroupId = e.target.value;
+      if (!selectedGroupId) return;
+      showToast('Cargando información del grupo...');
+      const res = await AppDB.loadState(createInitialState, { id_grupo: selectedGroupId });
+      if (res && res.state) {
+        if (res.state.schoolConfig) state.schoolConfig = { ...state.schoolConfig, ...res.state.schoolConfig };
+        if (Array.isArray(res.state.students) && res.state.students.length > 0) {
+          state.students = res.state.students;
+        }
+        renderAllActiveViews();
+        showToast(`✓ Grupo activo: ${state.schoolConfig.group} (${state.schoolConfig.teacher})`);
+      }
+    });
+
+    // Gestión de Docentes: Modal Nuevo Docente
+    document.getElementById('btnOpenNuevoDocenteModal')?.addEventListener('click', () => {
+      document.getElementById('nuevoDocenteNombre').value = '';
+      document.getElementById('nuevoDocenteUsuario').value = '';
+      document.getElementById('nuevoDocentePassword').value = '123';
+      document.getElementById('nuevoDocenteGrado').value = '6';
+      document.getElementById('nuevoDocenteSeccion').value = 'B';
+      document.getElementById('nuevoDocenteCiclo').value = (state.schoolConfig && state.schoolConfig.cycle) || '2026 - 2027';
+      document.getElementById('nuevoDocenteError')?.classList.add('hidden');
+      document.getElementById('modalNuevoDocente')?.classList.remove('hidden');
+    });
+
+    const closeNuevoDocenteModal = () => document.getElementById('modalNuevoDocente')?.classList.add('hidden');
+    document.getElementById('closeModalNuevoDocenteBtn')?.addEventListener('click', closeNuevoDocenteModal);
+    document.getElementById('cancelNuevoDocenteBtn')?.addEventListener('click', closeNuevoDocenteModal);
+
+    document.getElementById('formNuevoDocente')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nombre = document.getElementById('nuevoDocenteNombre').value.trim();
+      const usuario = document.getElementById('nuevoDocenteUsuario').value.trim();
+      const password = document.getElementById('nuevoDocentePassword').value.trim();
+      const grado = document.getElementById('nuevoDocenteGrado').value;
+      const seccion = document.getElementById('nuevoDocenteSeccion').value;
+      const ciclo = document.getElementById('nuevoDocenteCiclo').value.trim();
+      const errEl = document.getElementById('nuevoDocenteError');
+
+      const res = await AppDB.createDocente({
+        nombre_completo: nombre,
+        usuario: usuario,
+        password_pin: password,
+        rol: 'docente',
+        grado: grado,
+        seccion: seccion,
+        ciclo_escolar: ciclo
+      });
+
+      if (res && res.success) {
+        closeNuevoDocenteModal();
+        showToast(`✓ Docente registrado: ${nombre} (${grado}° ${seccion})`);
+        renderDocentesTable();
+        renderAdminGroupSelector();
+      } else {
+        if (errEl) {
+          errEl.textContent = res.error || 'Error al registrar docente';
+          errEl.classList.remove('hidden');
+        }
+      }
+    });
+
+    // Reasignar Grupo a Docente
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-asignar-docente]');
+      if (btn) {
+        document.getElementById('asignarDocenteId').value = btn.dataset.asignarDocente;
+        document.getElementById('asignarDocenteNombre').textContent = btn.dataset.asignarNombre;
+        document.getElementById('asignarGrado').value = btn.dataset.asignarGrado || '1';
+        document.getElementById('asignarSeccion').value = btn.dataset.asignarSeccion || 'A';
+        document.getElementById('asignarCiclo').value = btn.dataset.asignarCiclo || (state.schoolConfig && state.schoolConfig.cycle) || '2026 - 2027';
+        document.getElementById('modalAsignarGrupo')?.classList.remove('hidden');
+      }
+    });
+
+    const closeAsignarGrupoModal = () => document.getElementById('modalAsignarGrupo')?.classList.add('hidden');
+    document.getElementById('closeModalAsignarGrupoBtn')?.addEventListener('click', closeAsignarGrupoModal);
+    document.getElementById('cancelAsignarGrupoBtn')?.addEventListener('click', closeAsignarGrupoModal);
+
+    document.getElementById('formAsignarGrupo')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const id_docente = document.getElementById('asignarDocenteId').value;
+      const grado = document.getElementById('asignarGrado').value;
+      const seccion = document.getElementById('asignarSeccion').value;
+      const ciclo = document.getElementById('asignarCiclo').value.trim();
+
+      const res = await AppDB.assignGroup({
+        id_docente: id_docente,
+        grado: grado,
+        seccion: seccion,
+        ciclo_escolar: ciclo
+      });
+
+      if (res && res.success) {
+        closeAsignarGrupoModal();
+        showToast(`✓ Grupo asignado: ${grado}° ${seccion} (${ciclo})`);
+        renderDocentesTable();
+        renderAdminGroupSelector();
+      } else {
+        showToast(res.error || 'Error al asignar grupo');
+      }
+    });
 
     // Database JSON Backup & Restore
     document.getElementById('btnExportBackupJson').addEventListener('click', () => {

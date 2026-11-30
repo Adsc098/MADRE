@@ -153,9 +153,11 @@ CREATE TABLE IF NOT EXISTS incidencias_alumno (
 INSERT IGNORE INTO escuelas (id_escuela, cct, nombre_oficial, tipo_institucion, zona_escolar, region, telefono, direccion_oficial)
 VALUES (1, '19DPR1719T', 'SALVADOR ZUBIRAN ANCHONDO T. M.', 'ESCUELA PRIMARIA FEDERAL', 'No. 114', 'No. 6', '81 81 48 58 08', 'CIRCUITO DE LOS LLANOS S/N COL. EX HDA SANTA ROSA, APODACA N. L.');
 
--- 2. Insertar Docente Principal (Profra. Claudia)
+-- 2. Insertar Docente Principal (Profra. Claudia) y Director / Administrador
 INSERT IGNORE INTO docentes (id_docente, nombre_completo, usuario, password_pin, email, rol)
-VALUES (1, 'CLAUDIA CHAVARRÍA RAMÍREZ', 'cchavarria', '2026', 'cchavarria@escuela.edu.mx', 'docente');
+VALUES 
+(1, 'CLAUDIA CHAVARRÍA RAMÍREZ', 'cchavarria', '2026', 'cchavarria@escuela.edu.mx', 'docente'),
+(2, 'DIRECTOR GENERAL', 'ADMINISTRADOR', '123', 'director@escuela.edu.mx', 'admin');
 
 -- 3. Insertar Grupo 6° A
 INSERT IGNORE INTO grupos (id_grupo, id_escuela, id_docente, grado, seccion, ciclo_escolar)

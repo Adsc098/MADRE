@@ -76,11 +76,15 @@ const AppDB = (function () {
   }
 
   // Carga de datos
-  async function loadState(defaultStateBuilder) {
+  async function loadState(defaultStateBuilder, queryOpts = {}) {
     // 1. Intentar cargar desde MySQL si el servidor está disponible
     if (currentMode === 'mysql') {
       try {
-        const res = await fetch(`${apiUrl}/estado?_t=${Date.now()}`, { cache: 'no-store' });
+        let q = `_t=${Date.now()}`;
+        if (queryOpts.id_grupo) q += `&id_grupo=${encodeURIComponent(queryOpts.id_grupo)}`;
+        if (queryOpts.id_docente) q += `&id_docente=${encodeURIComponent(queryOpts.id_docente)}`;
+
+        const res = await fetch(`${apiUrl}/estado?${q}`, { cache: 'no-store' });
         if (res.ok) {
           const cloudData = await res.json();
           if (cloudData && Array.isArray(cloudData.students) && cloudData.students.length > 0) {
@@ -220,11 +224,78 @@ const AppDB = (function () {
     return true;
   }
 
+  async function getDocentes() {
+    if (currentMode === 'mysql') {
+      try {
+        const res = await fetch(`${apiUrl}/docentes?_t=${Date.now()}`, { cache: 'no-store' });
+        if (res.ok) {
+          const data = await res.json();
+          return data.docentes || [];
+        }
+      } catch (e) {
+        console.warn('⚠️ Error al obtener docentes:', e);
+      }
+    }
+    return [];
+  }
+
+  async function createDocente(payload) {
+    if (currentMode === 'mysql') {
+      try {
+        const res = await fetch(`${apiUrl}/docentes/crear`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      } catch (e) {
+        return { success: false, error: String(e) };
+      }
+    }
+    return { success: false, error: 'Modo local: Requiere conexión a MySQL' };
+  }
+
+  async function assignGroup(payload) {
+    if (currentMode === 'mysql') {
+      try {
+        const res = await fetch(`${apiUrl}/docentes/asignar-grupo`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        return await res.json();
+      } catch (e) {
+        return { success: false, error: String(e) };
+      }
+    }
+    return { success: false, error: 'Modo local: Requiere conexión a MySQL' };
+  }
+
+  async function deleteDocente(id_docente) {
+    if (currentMode === 'mysql') {
+      try {
+        const res = await fetch(`${apiUrl}/docentes/eliminar`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id_docente })
+        });
+        return await res.json();
+      } catch (e) {
+        return { success: false, error: String(e) };
+      }
+    }
+    return { success: false, error: 'Modo local: Requiere conexión a MySQL' };
+  }
+
   return {
     init,
     loadState,
     saveState,
     login,
+    getDocentes,
+    createDocente,
+    assignGroup,
+    deleteDocente,
     createIncident,
     deleteIncident,
     getMode,

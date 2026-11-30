@@ -86,7 +86,9 @@ def init_database(force=False):
                     res_c = cur.fetchone()
                     count = res_c[0] if isinstance(res_c, tuple) else list(res_c.values())[0]
                     if count > 0:
+                        cur.execute("INSERT IGNORE INTO docentes (id_docente, nombre_completo, usuario, password_pin, email, rol) VALUES (2, 'DIRECTOR GENERAL', 'ADMINISTRADOR', '123', 'director@escuela.edu.mx', 'admin');")
                         print(f"[✓] Base de datos '{DB_NAME}' ya configurada con {count} alumnos.")
+                        print("[✓] Cuenta Administrador (DIRECTOR) asegurada (Usuario: ADMINISTRADOR / Clave: 123).")
                         print("[✓] SEGURIDAD: Datos existentes preservados intactos. No se realiza ninguna sobreescritura.")
                         conn.close()
                         return True
